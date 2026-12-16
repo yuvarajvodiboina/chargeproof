@@ -20,7 +20,13 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "better-sqlite3": "^13.2.0",
+    "pg": "^8.23.1",
     "stripe": "^23.3.0",
     "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/pg": "^8.23.1"
   }
 }

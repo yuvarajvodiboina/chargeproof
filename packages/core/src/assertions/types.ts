@@ -1,0 +1,67 @@
+import type { AssertionExpect } from "../config/schema.js";
+import type { DeliveryRunResult, ScenarioName } from "../types.js";
+
+export type SqlDialect = "sqlite" | "postgres";
+
+export interface ReadOnlyDbAdapter {
+  readonly dialect: SqlDialect;
+  readonly isReadOnly: true;
+  query(sql: string, params?: readonly unknown[]): Promise<Record<string, unknown>[]>;
+  close(): Promise<void>;
+}
+
+export interface AssertionFailureDetail {
+  kind: "assertion";
+  scenario: ScenarioName;
+  assertionName: string;
+  seed: number;
+  query: string;
+  boundParams: unknown[];
+  expected: AssertionExpect;
+  actual: Record<string, unknown>[] | null;
+  attempts: number;
+  elapsedMs: number;
+  reason: string;
+  suggestedFix: string;
+}
+
+export interface DeliveryFailureDetail {
+  kind: "delivery";
+  scenario: ScenarioName;
+  stepId: string;
+  label: string;
+  seed: number;
+  expected: string;
+  actual: string;
+  reason: string;
+  suggestedFix: string;
+}
+
+export type ScenarioFailureDetail = AssertionFailureDetail | DeliveryFailureDetail;
+
+export interface AssertionResult {
+  name: string;
+  query: string;
+  compiledSql: string;
+  boundParams: unknown[];
+  expected: AssertionExpect;
+  actual: Record<string, unknown>[] | null;
+  passed: boolean;
+  attempts: number;
+  elapsedMs: number;
+  mode: "eventually" | "invariant";
+  failure?: AssertionFailureDetail;
+}
+
+export interface ScenarioRunResult {
+  scenario: ScenarioName;
+  seed: number;
+  endpoint: string;
+  startedAt: string;
+  finishedAt: string;
+  durationMs: number;
+  delivery: DeliveryRunResult;
+  assertions: AssertionResult[];
+  failures: ScenarioFailureDetail[];
+  passed: boolean;
+}

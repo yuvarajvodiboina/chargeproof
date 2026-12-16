@@ -53,7 +53,12 @@ export interface DeliveryWave {
 
 export interface DeliveryPlan {
   scenario: ScenarioName;
+  seed?: number;
   waves: DeliveryWave[];
+}
+
+export interface SeededDeliveryPlan extends DeliveryPlan {
+  seed: number;
 }
 
 export interface DeliveryAttemptResult {
@@ -77,6 +82,7 @@ export interface DeliveryAttemptResult {
 export interface DeliveryRunResult {
   endpoint: string;
   scenario: ScenarioName;
+  seed?: number;
   startedAt: string;
   finishedAt: string;
   totalDurationMs: number;

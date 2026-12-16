@@ -276,6 +276,7 @@ export async function executeDeliveryPlan(
   return {
     endpoint: options.endpoint,
     scenario: options.plan.scenario,
+    ...(options.plan.seed !== undefined ? { seed: options.plan.seed } : {}),
     startedAt,
     finishedAt,
     totalDurationMs,

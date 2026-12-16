@@ -8,5 +8,5 @@ export default defineConfig({
   dts: false,
   clean: true,
   noExternal: ["@chargeproof/core"],
-  external: ["stripe", "zod"],
+  external: ["better-sqlite3", "pg", "stripe", "zod"],
 });
