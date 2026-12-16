@@ -1,0 +1,25 @@
+{
+  "name": "chargeproof",
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "description": "Prove your Stripe webhooks survive production before your customers find out they don't.",
+  "bin": {
+    "chargeproof": "./dist/bin.js"
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@chargeproof/core": "workspace:*",
+    "stripe": "^23.3.0",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "tsup": "^8.5.1"
+  }
+}
