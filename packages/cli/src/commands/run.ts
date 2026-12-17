@@ -1,6 +1,5 @@
 import { parseArgs } from "node:util";
 import * as p from "@clack/prompts";
-import { config as loadDotenv } from "dotenv";
 import {
   formatTerminalReport,
   getScenarioDefinition,
@@ -13,6 +12,7 @@ import {
   type RecordingV1,
   type ScenarioName,
 } from "@chargeproof/core";
+import { loadLocalEnv } from "../env.js";
 
 function isScenarioName(value: string): value is ScenarioName {
   return (SCENARIO_NAMES as readonly string[]).includes(value);
@@ -23,7 +23,7 @@ function isInteractive(): boolean {
 }
 
 export async function runReplayCommand(argv: string[]): Promise<number> {
-  loadDotenv({ quiet: true });
+  loadLocalEnv();
 
   const { values, positionals } = parseArgs({
     args: argv,

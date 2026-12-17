@@ -18,6 +18,8 @@ export const RecordingEventSchema = z.object({
   api_version: z.string().nullable().optional(),
   created: z.number().int().nonnegative(),
   livemode: z.literal(false),
+  /** Explicitly marks synthetic unmapped events (unknown-events only; all other scenarios use real events). */
+  synthetic: z.boolean().optional(),
   pending_webhooks: z.number().int().nonnegative().optional(),
   request: RecordingEventRequestSchema,
   data: z.object({
@@ -36,6 +38,7 @@ export const RecordingMetadataSchema = z.object({
   recorderVersion: z.string().min(1),
   runId: z.string().min(1).optional(),
   cleanedUp: z.boolean().optional(),
+  synthetic: z.boolean().optional(),
   testClockIds: z.array(z.string()).default([]),
   objects: z.record(z.unknown()).default({}),
   expectedFinalState: z.record(z.unknown()).default({}),

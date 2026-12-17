@@ -99,5 +99,52 @@ describe("formatTerminalReport", () => {
     expect(output).toContain("Expected: {\"n\":1}");
     expect(output).toContain("Actual:   [{\"n\":5}]");
     expect(output).toContain("UNIQUE constraint");
+    expect(output).not.toContain("[synthetic]");
+  });
+
+  it("labels synthetic unknown-events clearly in the terminal report", () => {
+    const syntheticResult: ScenarioRunResult = {
+      scenario: "unknown-events",
+      seed: 99,
+      endpoint: "http://localhost:3000/api/webhooks/fixed",
+      startedAt: "2026-12-17T10:00:00.000Z",
+      finishedAt: "2026-12-17T10:00:00.100Z",
+      durationMs: 42,
+      passed: true,
+      delivery: {
+        endpoint: "http://localhost:3000/api/webhooks/fixed",
+        scenario: "unknown-events",
+        seed: 99,
+        startedAt: "2026-12-17T10:00:00.000Z",
+        finishedAt: "2026-12-17T10:00:00.100Z",
+        totalDurationMs: 40,
+        passed: true,
+        attempts: [
+          {
+            stepId: "unknown-1",
+            waveId: "w1",
+            label: "Unknown event #1/3 (chargeproof.synthetic.unknown_v2)",
+            eventId: "evt_cp_unknown_1",
+            eventType: "chargeproof.synthetic.unknown_v2",
+            synthetic: true,
+            startedAtMs: 0,
+            finishedAtMs: 12,
+            latencyMs: 12,
+            status: 200,
+            responseBody: "ok",
+            signatureHeader: "t=1,v1=abc",
+            bodyByteLength: 100,
+            passedExpectations: true,
+            failureReasons: [],
+          },
+        ],
+      },
+      assertions: [],
+      failures: [],
+    };
+
+    const output = formatTerminalReport(syntheticResult, { color: false });
+    expect(output).toContain("[synthetic]");
+    expect(output).toContain("synthetic unmapped event types");
   });
 });

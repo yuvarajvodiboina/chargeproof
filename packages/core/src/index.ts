@@ -102,6 +102,20 @@ export {
 } from "./recording/snapshots.js";
 
 export {
+  CHARGEPROOF_CLOCK_PREFIX,
+  deleteChargeproofTestClocks,
+  listChargeproofTestClocks,
+  testClockName,
+  type ChargeproofTestClockSummary,
+  type DeleteTestClocksInput,
+  type DeleteTestClocksResult,
+  type ListTestClocksInput,
+  type StripeCleanupClient,
+  type StripeListedTestClock,
+} from "./recording/cleanup.js";
+
+export {
+  deriveRecordingFromExisting,
   recordScenario,
   type RecordScenarioOptions,
   type RecordScenarioResult,
@@ -129,6 +143,7 @@ export {
 } from "./chaos/types.js";
 
 export {
+  createSyntheticUnknownEvents,
   dunningTransform,
   duplicateStormTransform,
   outOfOrderTransform,

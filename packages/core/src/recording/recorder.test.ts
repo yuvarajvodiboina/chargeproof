@@ -551,4 +551,80 @@ describe("recordScenario (mocked Stripe client)", () => {
       }),
     ).rejects.toThrow(/two billing intervals/i);
   });
+
+  it("runs --cleanup in finally even when recording fails mid-run so test clocks are never orphaned", async () => {
+    const mock = createMockStripe({ eventLagPolls: 999 });
+
+    await expect(
+      recordScenario({
+        scenario: "dunning",
+        stripeKey: "sk_test_cleanup_on_failure",
+        stripeClient: mock.client,
+        cleanup: true,
+        handleSigint: false,
+        pollIntervalMs: 5,
+        pollTimeoutMs: 25,
+        clockPollIntervalMs: 5,
+        clockTimeoutMs: 500,
+        quiescencePass: false,
+      }),
+    ).rejects.toThrow(EventCaptureTimeoutError);
+
+    // Even though event polling timed out, both created Test Clocks were deleted in finally.
+    expect(mock.deletedClocks).toHaveLength(2);
+  });
+
+  it("derives tampered-signature and replay-attack from an existing recording with 0 Stripe API calls", async () => {
+    const dir = createTempDir();
+    const mock = createMockStripe();
+
+    // First record duplicate-storm into `dir`.
+    await recordScenario({
+      scenario: "duplicate-storm",
+      stripeKey: "sk_test_base_record",
+      recordingsDir: dir,
+      stripeClient: mock.client,
+      pollIntervalMs: 5,
+      pollTimeoutMs: 500,
+      quiescencePass: false,
+    });
+
+    vi.clearAllMocks();
+
+    // Derive tampered-signature and replay-attack without touching Stripe API or requiring a Stripe key.
+    const tampered = await recordScenario({
+      scenario: "tampered-signature",
+      recordingsDir: dir,
+      stripeClient: mock.client,
+    });
+    const replay = await recordScenario({
+      scenario: "replay-attack",
+      recordingsDir: dir,
+      stripeClient: mock.client,
+    });
+
+    expect(tampered.derivedFrom).toBe("duplicate-storm");
+    expect(replay.derivedFrom).toBe("duplicate-storm");
+    expect(tampered.recording.events).toHaveLength(1);
+    expect(replay.recording.events).toHaveLength(1);
+    expect(mock.client.products.create).not.toHaveBeenCalled();
+    expect(mock.client.customers.create).not.toHaveBeenCalled();
+  });
+
+  it("records unknown-events with explicit synthetic labels and 0 Stripe API calls", async () => {
+    const dir = createTempDir();
+    const mock = createMockStripe();
+
+    const result = await recordScenario({
+      scenario: "unknown-events",
+      recordingsDir: dir,
+      seed: 2026,
+      stripeClient: mock.client,
+    });
+
+    expect(result.recording.metadata.synthetic).toBe(true);
+    expect(result.recording.events).toHaveLength(3);
+    expect(result.recording.events.every((e) => e.synthetic === true)).toBe(true);
+    expect(mock.client.products.create).not.toHaveBeenCalled();
+  });
 });

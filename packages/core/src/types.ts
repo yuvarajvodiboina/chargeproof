@@ -37,6 +37,8 @@ export interface DeliveryStep {
   eventType: string;
   rawBody: string;
   signing: SigningDirective;
+  /** True when the event payload is Chargeproof-generated synthetic data (unknown-events only). */
+  synthetic?: boolean;
   /** Optional delay in milliseconds before signing and sending this step (sequential waves). */
   delayBeforeMs?: number;
   expect?: DeliveryExpectation;
@@ -67,6 +69,7 @@ export interface DeliveryAttemptResult {
   label: string;
   eventId: string;
   eventType: string;
+  synthetic?: boolean;
   startedAtMs: number;
   finishedAtMs: number;
   latencyMs: number;

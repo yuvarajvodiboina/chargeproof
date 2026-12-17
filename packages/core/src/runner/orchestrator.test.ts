@@ -14,6 +14,7 @@ const TEST_SECRET = "whsec_chargeproof_orchestrator_secret_42";
 
 const activeServers: http.Server[] = [];
 const tempDirs: string[] = [];
+const pendingTimers: ReturnType<typeof setTimeout>[] = [];
 
 function createTempDbPath(): string {
   const dir = mkdtempSync(path.join(os.tmpdir(), "chargeproof-orch-"));
@@ -64,6 +65,9 @@ async function startServer(
 }
 
 afterEach(async () => {
+  while (pendingTimers.length > 0) {
+    clearTimeout(pendingTimers.pop()!);
+  }
   while (activeServers.length > 0) {
     const server = activeServers.pop()!;
     server.closeAllConnections();
@@ -144,7 +148,7 @@ describe("runScenario orchestrator", () => {
       res.statusCode = 200;
       res.end(JSON.stringify({ queued: true }));
 
-      setTimeout(() => {
+      const timer = setTimeout(() => {
         const db = new Database(dbPath);
         db.pragma("busy_timeout = 5000");
         const tx = db.transaction(() => {
@@ -161,6 +165,7 @@ describe("runScenario orchestrator", () => {
         tx();
         db.close();
       }, 60);
+      pendingTimers.push(timer);
     });
 
     const resetHook = {

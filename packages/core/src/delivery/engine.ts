@@ -168,6 +168,7 @@ async function dispatchStep(
     label: step.label,
     eventId: step.eventId,
     eventType: step.eventType,
+    ...(step.synthetic ? { synthetic: true } : {}),
     startedAtMs,
     finishedAtMs,
     latencyMs,

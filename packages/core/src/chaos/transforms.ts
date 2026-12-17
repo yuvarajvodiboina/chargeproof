@@ -1,3 +1,4 @@
+import { PINNED_STRIPE_API_VERSION } from "../recording/constants.js";
 import type { RecordingEvent, RecordingV1 } from "../recording/schema.js";
 import type { DeliveryStep, SeededDeliveryPlan } from "../types.js";
 import { createPrng, normalizeSeed, type SeededPrng } from "./prng.js";
@@ -372,26 +373,27 @@ export function replayAttackTransform(
 }
 
 /**
- * Unknown Events: injects 3 validly signed unmapped event types using deterministic seeded IDs.
- * Handler must return 2xx quickly without throwing or mutating DB state.
+ * Generates deterministic seeded synthetic unmapped Stripe-shaped events for `unknown-events`.
+ * Clearly tagged with `synthetic: true` (every other scenario uses real Stripe events only).
  */
-export function unknownEventsTransform(
-  recording: RecordingV1 | null,
-  options: ChaosTransformOptions = {},
-): SeededDeliveryPlan {
+export function createSyntheticUnknownEvents(options: {
+  seed?: number | string;
+  apiVersion?: string;
+} = {}): { seed: number; events: RecordingEvent[] } {
   const prng = createPrng(normalizeSeed(options.seed));
-  const apiVersion = recording?.stripeApiVersion ?? "2025-02-24.acacia";
+  const apiVersion = options.apiVersion ?? PINNED_STRIPE_API_VERSION;
   const baseCreated = 1_765_908_000 + prng.int(0, 86_400);
 
-  const steps: DeliveryStep[] = UNKNOWN_EVENT_TEMPLATES.map((tpl, idx) => {
+  const events: RecordingEvent[] = UNKNOWN_EVENT_TEMPLATES.map((tpl, idx) => {
     const eventId = `evt_cp_unknown_${prng.hex(8)}`;
     const objectId = `${tpl.idPrefix}_${prng.hex(8)}`;
-    const payload = {
+    return {
       id: eventId,
       object: "event",
       api_version: apiVersion,
       created: baseCreated + idx,
       livemode: false,
+      synthetic: true,
       pending_webhooks: 1,
       request: { id: null, idempotency_key: null },
       type: tpl.type,
@@ -404,19 +406,51 @@ export function unknownEventsTransform(
           status: "active",
           metadata: {
             chargeproof_scenario: "unknown-events",
+            chargeproof_synthetic: "true",
           },
         },
       },
     };
+  });
 
+  return { seed: prng.seed, events };
+}
+
+/**
+ * Unknown Events: injects 3 validly signed synthetic unmapped event types using deterministic seeded IDs
+ * (or replays a recorded synthetic unknown-events file). Every step is explicitly marked `synthetic: true`.
+ */
+export function unknownEventsTransform(
+  recording: RecordingV1 | null,
+  options: ChaosTransformOptions = {},
+): SeededDeliveryPlan {
+  const prng = createPrng(normalizeSeed(options.seed));
+
+  const useRecordedSynthetic =
+    recording !== null &&
+    recording.events.length > 0 &&
+    (recording.metadata.synthetic === true ||
+      recording.events.every((event) => event.synthetic === true));
+
+  const events = useRecordedSynthetic
+    ? recording.events
+    : createSyntheticUnknownEvents({
+        seed: prng.seed,
+        apiVersion: recording?.stripeApiVersion ?? PINNED_STRIPE_API_VERSION,
+      }).events;
+
+  const steps: DeliveryStep[] = events.map((event, idx) => {
+    // Strip Chargeproof's `synthetic` recording marker from the wire JSON payload while keeping metadata tag.
+    const { synthetic: _marker, ...wireEvent } = event;
     const jitter = idx > 0 ? computeJitter(prng, options.jitterMaxMs) : undefined;
     return {
       stepId: `unknown-${idx + 1}`,
-      label: `Unknown event #${idx + 1}/${UNKNOWN_EVENT_TEMPLATES.length} (${tpl.type})`,
-      eventId,
-      eventType: tpl.type,
-      rawBody: JSON.stringify(payload),
+      label: `Unknown event #${idx + 1}/${events.length} (${event.type})`,
+      eventId: event.id,
+      eventType: event.type,
+      rawBody: JSON.stringify(wireEvent),
       signing: { kind: "valid" },
+      synthetic: true,
       ...(jitter !== undefined ? { delayBeforeMs: jitter } : {}),
       expect: { statusRange: [200, 299] },
     };
@@ -428,7 +462,7 @@ export function unknownEventsTransform(
     waves: [
       {
         waveId: "unknown-events-wave",
-        label: `Deliver ${steps.length} unmapped Stripe event types`,
+        label: `Deliver ${steps.length} synthetic unmapped Stripe event types`,
         mode: "sequential",
         steps,
       },

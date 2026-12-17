@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { installSqliteWarningFilter, SCENARIO_NAMES } from "@chargeproof/core";
+import { runCleanupCommand } from "./commands/cleanup.js";
 import { runRecordCommand } from "./commands/record.js";
 import { runReplayCommand } from "./commands/run.js";
 import { getCliVersion } from "./version.js";
@@ -14,6 +15,7 @@ Prove your Stripe webhooks survive production before your customers find out the
 Usage:
   chargeproof record <scenario>   Record real Stripe test-mode events and snapshots
   chargeproof run <scenario>      Replay a scenario against localhost and assert DB state
+  chargeproof cleanup             Delete Stripe Test Clocks created by Chargeproof
   chargeproof test                Run all configured scenarios in headless CI mode
 
 Scenarios:
@@ -47,6 +49,11 @@ async function main(): Promise<void> {
 
   if (command === "run") {
     process.exitCode = await runReplayCommand(args.slice(1));
+    return;
+  }
+
+  if (command === "cleanup") {
+    process.exitCode = await runCleanupCommand(args.slice(1));
     return;
   }
 

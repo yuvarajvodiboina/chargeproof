@@ -71,6 +71,13 @@ export function formatTerminalReport(
     }
   }
 
+  const hasSynthetic = result.delivery.attempts.some((attempt) => attempt.synthetic === true);
+  if (hasSynthetic) {
+    lines.push(
+      `  ${c.yellow("NOTE")} This scenario uses synthetic unmapped event types (all other scenarios use real Stripe test-mode events only).`,
+    );
+  }
+
   lines.push("");
   lines.push(c.bold("  Webhook Deliveries:"));
   for (const attempt of result.delivery.attempts) {
@@ -79,8 +86,9 @@ export function formatTerminalReport(
       attempt.status !== null
         ? `HTTP ${attempt.status}`
         : `ERR (${attempt.error ?? "request failed"})`;
+    const syntheticBadge = attempt.synthetic ? ` ${c.yellow("[synthetic]")}` : "";
     lines.push(
-      `    ${mark} ${attempt.label} ${c.dim(`[${attempt.eventId}]`)} -> ${statusText} in ${Math.round(attempt.latencyMs)}ms`,
+      `    ${mark} ${attempt.label}${syntheticBadge} ${c.dim(`[${attempt.eventId}]`)} -> ${statusText} in ${Math.round(attempt.latencyMs)}ms`,
     );
   }
 
