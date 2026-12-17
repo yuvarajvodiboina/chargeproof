@@ -37,12 +37,14 @@ export interface RunScenarioOptions {
   nowSeconds?: () => number;
   fetchImpl?: typeof fetch;
   /** Optional adapter factory override (useful for unit testing with mock adapters). */
-  createDbAdapter?: (database: ResolvedDatabaseConnection) => ReadOnlyDbAdapter;
+  createDbAdapter?: (
+    database: ResolvedDatabaseConnection,
+  ) => ReadOnlyDbAdapter | Promise<ReadOnlyDbAdapter>;
 }
 
-function defaultCreateReadOnlyAdapter(
+async function defaultCreateReadOnlyAdapter(
   database: ResolvedDatabaseConnection,
-): ReadOnlyDbAdapter {
+): Promise<ReadOnlyDbAdapter> {
   if (database.dialect === "sqlite") {
     return createSqliteReadOnlyAdapter(database.dbPath);
   }
@@ -117,7 +119,7 @@ export async function runScenario(
 
   if (options.assertions.length > 0) {
     const adapterFactory = options.createDbAdapter ?? defaultCreateReadOnlyAdapter;
-    const adapter = adapterFactory(options.database);
+    const adapter = await adapterFactory(options.database);
     const variableContext = buildRecordingVariableContext(options.recording);
 
     try {

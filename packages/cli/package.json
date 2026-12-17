@@ -16,10 +16,20 @@
   },
   "dependencies": {
     "@chargeproof/core": "workspace:*",
-    "better-sqlite3": "^13.2.0",
-    "pg": "^8.23.1",
     "stripe": "^23.3.0",
     "zod": "^3.25.76"
+  },
+  "peerDependencies": {
+    "better-sqlite3": "^13.0.0",
+    "pg": "^8.0.0"
+  },
+  "peerDependenciesMeta": {
+    "better-sqlite3": {
+      "optional": true
+    },
+    "pg": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "tsup": "^8.5.1"

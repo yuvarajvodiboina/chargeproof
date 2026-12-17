@@ -261,10 +261,44 @@ export function compileParameterizedQuery(input: CompileQueryInput): CompiledQue
   let sawNamedPlaceholder = false;
   let sawPositionalPlaceholder = false;
 
+  const DOLLAR_QUOTE_OPEN_REGEX = /^\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$/;
+
   let i = 0;
   while (i < query.length) {
     const ch = query[i]!;
     const next = query[i + 1];
+    const prev = i > 0 ? query[i - 1] : undefined;
+
+    // PostgreSQL C-style escape string literal: E'...' or e'...' (handles \' and '' escapes).
+    if (
+      (ch === "E" || ch === "e") &&
+      next === "'" &&
+      (prev === undefined || !/[A-Za-z0-9_$]/.test(prev))
+    ) {
+      out += ch + "'";
+      i += 2;
+      while (i < query.length) {
+        const inner = query[i]!;
+        out += inner;
+        i++;
+        if (inner === "\\") {
+          if (i < query.length) {
+            out += query[i]!;
+            i++;
+          }
+          continue;
+        }
+        if (inner === "'") {
+          if (query[i] === "'") {
+            out += "'";
+            i++;
+            continue;
+          }
+          break;
+        }
+      }
+      continue;
+    }
 
     // Single-quoted SQL string literal (respecting '' escapes).
     if (ch === "'") {
@@ -315,20 +349,46 @@ export function compileParameterizedQuery(input: CompileQueryInput): CompiledQue
       continue;
     }
 
-    // Block SQL comment: /* ... */
+    // Block SQL comment: /* ... */ (supports PostgreSQL nested block comments).
     if (ch === "/" && next === "*") {
       out += "/*";
       i += 2;
-      while (i < query.length) {
+      let depth = 1;
+      while (i < query.length && depth > 0) {
+        if (query[i] === "/" && query[i + 1] === "*") {
+          out += "/*";
+          i += 2;
+          depth++;
+          continue;
+        }
         if (query[i] === "*" && query[i + 1] === "/") {
           out += "*/";
           i += 2;
-          break;
+          depth--;
+          continue;
         }
         out += query[i]!;
         i++;
       }
       continue;
+    }
+
+    // PostgreSQL dollar-quoted string literal: $$...$$ or $tag$...$tag$.
+    // Positional params ($1, $2) start with a digit so they never match DOLLAR_QUOTE_OPEN_REGEX.
+    if (ch === "$") {
+      const tagMatch = DOLLAR_QUOTE_OPEN_REGEX.exec(query.slice(i));
+      if (tagMatch) {
+        const tag = tagMatch[0];
+        const closeIndex = query.indexOf(tag, i + tag.length);
+        if (closeIndex === -1) {
+          out += query.slice(i);
+          i = query.length;
+        } else {
+          out += query.slice(i, closeIndex + tag.length);
+          i = closeIndex + tag.length;
+        }
+        continue;
+      }
     }
 
     // Named variable placeholder: {{customer.id}}

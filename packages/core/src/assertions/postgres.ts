@@ -1,4 +1,5 @@
-import { Pool, type PoolConfig } from "pg";
+import type { PoolConfig } from "pg";
+import { loadPg, type PgExports } from "./drivers.js";
 import type { ReadOnlyDbAdapter } from "./types.js";
 
 export interface PgQueryResultLike {
@@ -17,18 +18,26 @@ export const POSTGRES_READ_ONLY_OPTIONS = "-c default_transaction_read_only=on";
 /**
  * Opens a PostgreSQL connection pool with session-level read-only enforcement
  * (`default_transaction_read_only=on`) so assertion queries cannot mutate state.
+ * Dynamically loads optional peer dependency `pg` only when Postgres is used.
  */
-export function createPostgresReadOnlyAdapter(
+export async function createPostgresReadOnlyAdapter(
   connectionString: string,
   poolFactory?: PgPoolFactory,
-): ReadOnlyDbAdapter {
+  driverLoader: () => Promise<PgExports> = () => loadPg(),
+): Promise<ReadOnlyDbAdapter> {
   const poolConfig: PoolConfig = {
     connectionString,
     options: POSTGRES_READ_ONLY_OPTIONS,
     max: 4,
   };
 
-  const pool: PgPoolLike = poolFactory ? poolFactory(poolConfig) : new Pool(poolConfig);
+  let pool: PgPoolLike;
+  if (poolFactory) {
+    pool = poolFactory(poolConfig);
+  } else {
+    const { Pool } = await driverLoader();
+    pool = new Pool(poolConfig);
+  }
 
   return {
     dialect: "postgres",

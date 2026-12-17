@@ -2,10 +2,9 @@ import { execFile } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
-import Database from "better-sqlite3";
-import { Client } from "pg";
 import type { ResolvedDatabaseConnection } from "../config/loader.js";
 import type { ResetConfig } from "../config/schema.js";
+import { loadBetterSqlite3, loadPg } from "./drivers.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -19,6 +18,7 @@ async function executeWritableSql(
   sql: string,
 ): Promise<void> {
   if (database.dialect === "sqlite") {
+    const Database = await loadBetterSqlite3();
     const db = new Database(database.dbPath);
     try {
       db.pragma("busy_timeout = 5000");
@@ -31,6 +31,7 @@ async function executeWritableSql(
     return;
   }
 
+  const { Client } = await loadPg();
   const client = new Client({ connectionString: database.connectionString });
   await client.connect();
   try {

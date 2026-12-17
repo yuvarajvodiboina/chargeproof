@@ -1,11 +1,15 @@
-import Database from "better-sqlite3";
+import { loadBetterSqlite3, type BetterSqlite3Constructor } from "./drivers.js";
 import type { ReadOnlyDbAdapter } from "./types.js";
 
 /**
  * Opens a SQLite database strictly in engine-enforced read-only mode (`SQLITE_OPEN_READONLY`).
- * Any mutating SQL statement (INSERT/UPDATE/DELETE/DROP) fails at the SQLite driver level.
+ * Dynamically loads optional peer dependency `better-sqlite3` only when SQLite is used.
  */
-export function createSqliteReadOnlyAdapter(dbPath: string): ReadOnlyDbAdapter {
+export async function createSqliteReadOnlyAdapter(
+  dbPath: string,
+  driverLoader: () => Promise<BetterSqlite3Constructor> = () => loadBetterSqlite3(),
+): Promise<ReadOnlyDbAdapter> {
+  const Database = await driverLoader();
   const db = new Database(dbPath, {
     readonly: true,
     fileMustExist: true,

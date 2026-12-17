@@ -170,7 +170,7 @@ describe("compileParameterizedQuery", () => {
     expect(compiled.sql).not.toContain("OR '1'='1'");
     expect(compiled.boundParams).toEqual([maliciousValue]);
 
-    const adapter = createSqliteReadOnlyAdapter(dbPath);
+    const adapter = await createSqliteReadOnlyAdapter(dbPath);
     try {
       const rows = await adapter.query(compiled.sql, compiled.boundParams);
       // Injection failed to match legitimate rows.
@@ -182,5 +182,89 @@ describe("compileParameterizedQuery", () => {
     } finally {
       await adapter.close();
     }
+  });
+
+  it("ignores {{...}} and $1 inside Postgres dollar-quoted strings ($$...$$ and $tag$...$tag$)", () => {
+    const context = buildRecordingVariableContext(makeRecording("cus_PgDollar01"));
+
+    const compiled = compileParameterizedQuery({
+      query:
+        "SELECT $$literal {{customer.id}} $1$$ AS a, $body$tagged {{subscription.id}} $$nested$$ $body$ AS b FROM credits WHERE customer_id = {{customer.id}}",
+      context,
+      dialect: "postgres",
+    });
+
+    expect(compiled.sql).toBe(
+      "SELECT $$literal {{customer.id}} $1$$ AS a, $body$tagged {{subscription.id}} $$nested$$ $body$ AS b FROM credits WHERE customer_id = $1",
+    );
+    expect(compiled.boundParams).toEqual(["cus_PgDollar01"]);
+  });
+
+  it("preserves Postgres ::type casts next to named and positional parameters", () => {
+    const context = buildRecordingVariableContext(makeRecording("cus_Cast01"));
+
+    const namedCast = compileParameterizedQuery({
+      query:
+        "SELECT count(*)::int AS n FROM credits WHERE customer_id = {{customer.id}}::text AND sub_id = {{subscription.id}}::varchar",
+      context,
+      dialect: "postgres",
+    });
+    expect(namedCast.sql).toBe(
+      "SELECT count(*)::int AS n FROM credits WHERE customer_id = $1::text AND sub_id = $2::varchar",
+    );
+    expect(namedCast.boundParams).toEqual(["cus_Cast01", "sub_ParamTest01"]);
+
+    const positionalCast = compileParameterizedQuery({
+      query: "SELECT count(*)::bigint AS n FROM credits WHERE customer_id = $1::text",
+      params: ["{{customer.id}}"],
+      context,
+      dialect: "postgres",
+    });
+    expect(positionalCast.sql).toBe(
+      "SELECT count(*)::bigint AS n FROM credits WHERE customer_id = $1::text",
+    );
+    expect(positionalCast.boundParams).toEqual(["cus_Cast01"]);
+  });
+
+  it("handles Postgres E'...' escape strings with escaped quotes without treating interior {{...}} as params", () => {
+    const context = buildRecordingVariableContext(makeRecording("cus_Escape01"));
+
+    const compiled = compileParameterizedQuery({
+      query:
+        "SELECT E'it\\'s still inside {{customer.id}} and \\\\' AS msg, e'also \\' {{subscription.id}}' AS msg2 FROM credits WHERE customer_id = {{customer.id}}",
+      context,
+      dialect: "postgres",
+    });
+
+    expect(compiled.sql).toBe(
+      "SELECT E'it\\'s still inside {{customer.id}} and \\\\' AS msg, e'also \\' {{subscription.id}}' AS msg2 FROM credits WHERE customer_id = $1",
+    );
+    expect(compiled.boundParams).toEqual(["cus_Escape01"]);
+  });
+
+  it("ignores {{...}} inside line comments, nested block comments, single quotes, and double-quoted identifiers", () => {
+    const context = buildRecordingVariableContext(makeRecording("cus_Comment01"));
+
+    const query = [
+      "-- ignore {{customer.id}} in line comment",
+      "SELECT /* outer {{subscription.id}} /* nested {{customer.id}} */ still comment */",
+      '  "{{customer.id}}" AS col_name,',
+      "  'literal ''{{customer.id}}'' string' AS str_val",
+      "FROM credits",
+      "WHERE customer_id = {{customer.id}}",
+    ].join("\n");
+
+    const compiled = compileParameterizedQuery({
+      query,
+      context,
+      dialect: "postgres",
+    });
+
+    expect(compiled.sql).toContain("-- ignore {{customer.id}} in line comment");
+    expect(compiled.sql).toContain("/* nested {{customer.id}} */");
+    expect(compiled.sql).toContain('"{{customer.id}}" AS col_name');
+    expect(compiled.sql).toContain("'literal ''{{customer.id}}'' string' AS str_val");
+    expect(compiled.sql).toContain("WHERE customer_id = $1");
+    expect(compiled.boundParams).toEqual(["cus_Comment01"]);
   });
 });

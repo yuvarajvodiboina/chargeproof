@@ -5,6 +5,7 @@ import Database from "better-sqlite3";
 import type { PoolConfig } from "pg";
 import { afterEach, describe, expect, it } from "vitest";
 import { formatFailureReport } from "./diagnostics.js";
+import { loadBetterSqlite3, loadPg, MissingDriverError } from "./drivers.js";
 import { evaluateAssertion } from "./evaluator.js";
 import {
   createPostgresReadOnlyAdapter,
@@ -40,7 +41,7 @@ afterEach(() => {
 describe("read-only database adapters", () => {
   it("enforces SQLite read-only mode so assertion queries cannot mutate the database", async () => {
     const dbPath = createTempDbPath();
-    const adapter = createSqliteReadOnlyAdapter(dbPath);
+    const adapter = await createSqliteReadOnlyAdapter(dbPath);
     try {
       expect(adapter.isReadOnly).toBe(true);
       // RETURNING forces stmt.all() to execute the statement so SQLite's SQLITE_OPEN_READONLY enforces rejection.
@@ -62,7 +63,7 @@ describe("read-only database adapters", () => {
     let capturedSql = "";
     let capturedValues: unknown[] | undefined;
 
-    const adapter = createPostgresReadOnlyAdapter(
+    const adapter = await createPostgresReadOnlyAdapter(
       "postgres://user:pass@localhost:5432/app",
       (config) => {
         capturedConfig = config;
@@ -103,12 +104,38 @@ describe("read-only database adapters", () => {
       await adapter.close();
     }
   });
+
+  it("throws a clear MissingDriverError with install instructions when optional peer drivers are absent", async () => {
+    await expect(
+      loadBetterSqlite3(async () => {
+        throw new Error("Cannot find package 'better-sqlite3'");
+      }),
+    ).rejects.toSatisfy((err: unknown) => {
+      return (
+        err instanceof MissingDriverError &&
+        err.driver === "better-sqlite3" &&
+        /pnpm add -D better-sqlite3/.test(err.message)
+      );
+    });
+
+    await expect(
+      loadPg(async () => {
+        throw new Error("Cannot find package 'pg'");
+      }),
+    ).rejects.toSatisfy((err: unknown) => {
+      return (
+        err instanceof MissingDriverError &&
+        err.driver === "pg" &&
+        /pnpm add -D pg/.test(err.message)
+      );
+    });
+  });
 });
 
 describe("evaluateAssertion polling and diagnostics", () => {
   it("polls until an async handler finishes writing to SQLite before settleTimeoutMs", async () => {
     const dbPath = createTempDbPath();
-    const adapter = createSqliteReadOnlyAdapter(dbPath);
+    const adapter = await createSqliteReadOnlyAdapter(dbPath);
 
     // Simulate an async handler (e.g. Next.js after() or queue worker) writing 120ms later.
     const writerTimer = setTimeout(() => {
@@ -157,7 +184,7 @@ describe("evaluateAssertion polling and diagnostics", () => {
     }
     writer.close();
 
-    const adapter = createSqliteReadOnlyAdapter(dbPath);
+    const adapter = await createSqliteReadOnlyAdapter(dbPath);
     try {
       const result = await evaluateAssertion({
         scenario: "duplicate-storm",
@@ -195,7 +222,7 @@ describe("evaluateAssertion polling and diagnostics", () => {
 
   it("detects a delayed violating write during an invariant hold window", async () => {
     const dbPath = createTempDbPath();
-    const adapter = createSqliteReadOnlyAdapter(dbPath);
+    const adapter = await createSqliteReadOnlyAdapter(dbPath);
 
     // Delayed buggy write violates the "DB untouched" invariant 50ms later.
     const timer = setTimeout(() => {

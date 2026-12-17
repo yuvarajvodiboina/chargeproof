@@ -130,6 +130,15 @@ export {
   type CompileQueryInput,
 } from "./assertions/params.js";
 
+export {
+  loadBetterSqlite3,
+  loadPg,
+  MissingDriverError,
+  type BetterSqlite3Constructor,
+  type OptionalDriverName,
+  type PgExports,
+} from "./assertions/drivers.js";
+
 export { createSqliteReadOnlyAdapter } from "./assertions/sqlite.js";
 
 export {
