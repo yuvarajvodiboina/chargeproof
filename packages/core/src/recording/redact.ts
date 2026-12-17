@@ -36,6 +36,11 @@ interface SecretValueRule {
 }
 
 const SECRET_VALUE_RULES: readonly SecretValueRule[] = [
+  // Paddle credentials & webhook secrets (note: safe notification setting IDs are `ntfset_`, NOT `pdl_ntfset_`).
+  { name: "paddle_live_api_key", pattern: /\bpdl_live_apikey_[A-Za-z0-9_]+\b/g },
+  { name: "paddle_sandbox_api_key", pattern: /\bpdl_sdbx_apikey_[A-Za-z0-9_]+\b/g },
+  { name: "paddle_webhook_secret", pattern: /\bpdl_ntfset_[A-Za-z0-9_]+\b/g },
+  // Stripe credentials & client secrets.
   { name: "stripe_secret_key", pattern: /\bsk_(?:live|test)_[A-Za-z0-9]+\b/g },
   { name: "stripe_restricted_key", pattern: /\brk_(?:live|test)_[A-Za-z0-9]+\b/g },
   { name: "stripe_webhook_secret", pattern: /\bwhsec_[A-Za-z0-9]+\b/g },
@@ -60,8 +65,9 @@ function redactString(value: string): string {
 }
 
 /**
- * Recursively clones and redacts sensitive keys and Stripe secret patterns while
- * preserving safe Stripe object identifiers (cus_, sub_, in_, evt_, price_, prod_, pm_, clock_).
+ * Recursively clones and redacts sensitive keys and provider secret patterns while
+ * preserving safe Paddle IDs (ctm_, sub_, txn_, pro_, pri_, add_, biz_, dsc_, paymtd_, evt_, ntf_)
+ * and Stripe IDs (cus_, sub_, in_, evt_, price_, prod_, pm_, clock_).
  */
 export function redactValue<T>(value: T): T {
   if (value === null || value === undefined) {

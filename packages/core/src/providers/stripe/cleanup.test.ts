@@ -6,7 +6,7 @@ import {
   type StripeCleanupClient,
   type StripeListedTestClock,
 } from "./cleanup.js";
-import { UnsafeStripeKeyError } from "./stripe-guard.js";
+import { UnsafeStripeKeyError } from "./guard.js";
 
 function asyncIterableFrom<T>(items: T[]): AsyncIterable<T> {
   return {
@@ -18,7 +18,7 @@ function asyncIterableFrom<T>(items: T[]): AsyncIterable<T> {
   };
 }
 
-describe("cleanup utilities", () => {
+describe("Stripe cleanup utilities (experimental)", () => {
   it("formats standardized clock names with chargeproof-<run_id> prefix", () => {
     expect(testClockName("cp_abc")).toBe("chargeproof-cp_abc");
     expect(testClockName("cp_abc", "past-due")).toBe("chargeproof-cp_abc-past-due");

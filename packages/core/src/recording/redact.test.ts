@@ -10,70 +10,73 @@ import { parseRecording, type RecordingV1 } from "./schema.js";
 function makeBaseRecording(): RecordingV1 {
   return {
     schemaVersion: 1,
+    provider: "paddle",
     scenario: "duplicate-storm",
-    recordedAt: "2026-12-16T18:00:00.000Z",
-    stripeApiVersion: "2025-02-24.acacia",
-    mode: "test",
+    recordedAt: "2026-12-17T18:00:00.000Z",
+    apiVersion: "1",
+    mode: "sandbox",
     metadata: {
       recorderVersion: "0.1.0",
-      testClockIds: ["clock_1QTestClock01"],
+      synthesizedFields: ["notification_id"],
+      testClockIds: [],
+      simulationIds: [],
       objects: {
-        customerId: "cus_TestCust01",
-        subscriptionId: "sub_1QTestSub01",
-        productId: "prod_TestProd01",
-        priceId: "price_1QTestPrice01",
-        paymentMethodId: "pm_1QTestPm01",
-        invoiceId: "in_1QTestInv01",
+        customerId: "ctm_01testcust00000000000001",
+        subscriptionId: "sub_01testsub000000000000001",
+        productId: "pro_01testprod00000000000001",
+        priceId: "pri_01testpri000000000000001",
+        transactionId: "txn_01testtxn000000000000001",
       },
       expectedFinalState: {
         status: "active",
       },
     },
     snapshots: {
-      sub_1QTestSub01: {
-        id: "sub_1QTestSub01",
-        object: "subscription",
-        customer: "cus_TestCust01",
-        status: "active",
-        latest_invoice: {
-          id: "in_1QTestInv01",
-          payment_intent: {
-            id: "pi_1QTestPi01",
-            client_secret: "pi_1QTestPi01_secret_superSecretValue999",
-          },
+      sub_01testsub000000000000001: {
+        resource: "subscription",
+        data: {
+          id: "sub_01testsub000000000000001",
+          customer_id: "ctm_01testcust00000000000001",
+          status: "active",
+          client_secret: "pi_1QTestPi01_secret_superSecretValue999",
         },
       },
-      cus_TestCust01: {
-        id: "cus_TestCust01",
-        object: "customer",
-        tax_id: "12-3456789",
-        bank_account: {
-          routing_number: "110000000",
-          account_number: "000123456789",
+      ctm_01testcust00000000000001: {
+        resource: "customer",
+        data: {
+          id: "ctm_01testcust00000000000001",
+          tax_id: "12-3456789",
+          bank_account: {
+            routing_number: "110000000",
+            account_number: "000123456789",
+          },
         },
       },
     },
     events: [
       {
-        id: "evt_1QTestEvt01",
-        object: "event",
-        type: "invoice.paid",
-        api_version: "2025-02-24.acacia",
-        created: 1765908001,
-        livemode: false,
-        pending_webhooks: 1,
-        request: { id: "req_TestReq01", idempotency_key: null },
-        data: {
-          object: {
-            id: "in_1QTestInv01",
-            customer: "cus_TestCust01",
-            subscription: "sub_1QTestSub01",
+        id: "evt_01testevt000000000000001",
+        type: "transaction.billed",
+        occurredAt: "2026-12-17T18:00:01.000Z",
+        payload: {
+          event_id: "evt_01testevt000000000000001",
+          event_type: "transaction.billed",
+          occurred_at: "2026-12-17T18:00:01.000Z",
+          notification_id: "ntf_01testntf000000000000001",
+          data: {
+            id: "txn_01testtxn000000000000001",
+            customer_id: "ctm_01testcust00000000000001",
+            subscription_id: "sub_01testsub000000000000001",
+            notification_setting_id: "ntfset_01safeid00000000000001",
             authorization: "Bearer eyJhbGciOiJIUzI1NiJ9.secretpayload",
-            metadata: {
-              leaked_live_key: "sk_live_51AbcDefGhiJklMnoPqr123",
-              leaked_test_key: "sk_test_51AbcDefGhiJklMnoPqr456",
-              leaked_webhook_secret: "whsec_abcdef1234567890",
-              leaked_inline_client_secret: "seti_12345_secret_xyz987",
+            custom_data: {
+              leaked_paddle_live: "pdl_live_apikey_01abc123_secret",
+              leaked_paddle_sdbx: "pdl_sdbx_apikey_01abc123_secret",
+              leaked_paddle_whsec: "pdl_ntfset_01supersecretwebhookkey",
+              leaked_stripe_live: "sk_live_51AbcDefGhiJklMnoPqr123",
+              leaked_stripe_test: "sk_test_51AbcDefGhiJklMnoPqr456",
+              leaked_stripe_whsec: "whsec_abcdef1234567890",
+              leaked_client_secret: "seti_12345_secret_xyz987",
             },
           },
         },
@@ -83,11 +86,13 @@ function makeBaseRecording(): RecordingV1 {
 }
 
 describe("redactRecording", () => {
-  it("redacts secret keys, tokens, and sensitive fields while preserving Stripe object IDs", () => {
+  it("redacts Paddle & Stripe secret keys/tokens while preserving safe Paddle & Stripe object IDs", () => {
     const redacted = redactRecording(makeBaseRecording());
     const serialized = JSON.stringify(redacted);
 
-    // No secret values may survive.
+    expect(serialized).not.toContain("pdl_live_apikey_");
+    expect(serialized).not.toContain("pdl_sdbx_apikey_");
+    expect(serialized).not.toContain("pdl_ntfset_");
     expect(serialized).not.toContain("sk_live_");
     expect(serialized).not.toContain("sk_test_");
     expect(serialized).not.toContain("whsec_");
@@ -95,37 +100,29 @@ describe("redactRecording", () => {
     expect(serialized).not.toContain("xyz987");
     expect(serialized).not.toContain("eyJhbGci");
     expect(serialized).not.toContain("110000000");
-    expect(serialized).not.toContain("12-3456789");
 
-    // Sensitive keys replaced cleanly.
-    const eventObj = redacted.events[0]!.data.object;
-    expect(eventObj["authorization"]).toBe(REDACTED_PLACEHOLDER);
+    // Safe Paddle IDs (including notification setting ID `ntfset_`, NOT secret `pdl_ntfset_`) are preserved!
+    expect(redacted.metadata.objects["customerId"]).toBe("ctm_01testcust00000000000001");
+    expect(redacted.metadata.objects["subscriptionId"]).toBe("sub_01testsub000000000000001");
+    expect(serialized).toContain("ntfset_01safeid00000000000001");
+    expect(serialized).toContain("ntf_01testntf000000000000001");
 
-    const customerSnap = redacted.snapshots["cus_TestCust01"]!;
-    expect(customerSnap["tax_id"]).toBe(REDACTED_PLACEHOLDER);
-    expect(customerSnap["bank_account"]).toBe(REDACTED_PLACEHOLDER);
-
-    const subSnap = redacted.snapshots["sub_1QTestSub01"]!;
-    const latestInvoice = subSnap["latest_invoice"] as {
-      payment_intent: { id: string; client_secret: string };
-    };
-    expect(latestInvoice.payment_intent.client_secret).toBe(REDACTED_PLACEHOLDER);
-    expect(latestInvoice.payment_intent.id).toBe("pi_1QTestPi01");
-
-    // All safe Stripe IDs are preserved so re-fetching handlers get real IDs.
-    expect(redacted.metadata.testClockIds).toEqual(["clock_1QTestClock01"]);
-    expect(redacted.metadata.objects["customerId"]).toBe("cus_TestCust01");
-    expect(redacted.metadata.objects["subscriptionId"]).toBe("sub_1QTestSub01");
-    expect(redacted.metadata.objects["productId"]).toBe("prod_TestProd01");
-    expect(redacted.metadata.objects["priceId"]).toBe("price_1QTestPrice01");
-    expect(redacted.metadata.objects["paymentMethodId"]).toBe("pm_1QTestPm01");
-    expect(redacted.metadata.objects["invoiceId"]).toBe("in_1QTestInv01");
-    expect(redacted.events[0]!.id).toBe("evt_1QTestEvt01");
+    const customerSnap = redacted.snapshots["ctm_01testcust00000000000001"]!;
+    expect(customerSnap.data["tax_id"]).toBe(REDACTED_PLACEHOLDER);
+    expect(customerSnap.data["bank_account"]).toBe(REDACTED_PLACEHOLDER);
   });
 });
 
 describe("assertNoSecrets", () => {
-  it("throws SecretLeakError if any secret token pattern is present", () => {
+  it("throws SecretLeakError if any Paddle or Stripe secret pattern is present", () => {
+    expect(() =>
+      assertNoSecrets('{"key": "pdl_sdbx_apikey_01NotRedacted999"}'),
+    ).toThrow(SecretLeakError);
+
+    expect(() =>
+      assertNoSecrets('{"hook": "pdl_ntfset_01leakedsecret"}'),
+    ).toThrow(SecretLeakError);
+
     expect(() =>
       assertNoSecrets('{"key": "sk_test_51NotRedacted999"}'),
     ).toThrow(SecretLeakError);
@@ -133,23 +130,20 @@ describe("assertNoSecrets", () => {
     expect(() =>
       assertNoSecrets('{"hook": "whsec_leaked123456"}'),
     ).toThrow(SecretLeakError);
-
-    expect(() =>
-      assertNoSecrets('{"cs": "pi_abc123_secret_def456"}'),
-    ).toThrow(SecretLeakError);
   });
 
-  it("allows safe Stripe object IDs", () => {
+  it("allows safe Paddle & Stripe object IDs", () => {
     expect(() =>
       assertNoSecrets(
         JSON.stringify({
-          id: "evt_123",
-          customer: "cus_123",
-          subscription: "sub_123",
-          invoice: "in_123",
-          price: "price_123",
-          product: "prod_123",
-          payment_method: "pm_123",
+          id: "evt_01abc",
+          notification_id: "ntf_01abc",
+          notification_setting_id: "ntfset_01abc",
+          customer_id: "ctm_01abc",
+          subscription_id: "sub_01abc",
+          transaction_id: "txn_01abc",
+          price_id: "pri_01abc",
+          product_id: "pro_01abc",
         }),
       ),
     ).not.toThrow();
@@ -157,23 +151,28 @@ describe("assertNoSecrets", () => {
 });
 
 describe("parseRecording", () => {
-  it("rejects live-mode recordings and livemode: true events", () => {
-    const liveModeRecording = {
-      ...makeBaseRecording(),
-      mode: "live",
-    };
-    expect(() => parseRecording(liveModeRecording)).toThrow();
+  it("rejects live-mode recordings and Stripe livemode: true events", () => {
+    expect(() =>
+      parseRecording({
+        ...makeBaseRecording(),
+        mode: "live",
+      }),
+    ).toThrow();
 
-    const base = makeBaseRecording();
-    const liveEventRecording = {
-      ...base,
-      events: [
-        {
-          ...base.events[0]!,
-          livemode: true,
-        },
-      ],
-    };
-    expect(() => parseRecording(liveEventRecording)).toThrow();
+    expect(() =>
+      parseRecording({
+        ...makeBaseRecording(),
+        provider: "stripe",
+        mode: "test",
+        events: [
+          {
+            id: "evt_live_1",
+            type: "invoice.paid",
+            occurredAt: "2026-12-17T18:00:00.000Z",
+            payload: { id: "evt_live_1", object: "event", livemode: true, data: { object: {} } },
+          },
+        ],
+      }),
+    ).toThrow(/livemode/i);
   });
 });

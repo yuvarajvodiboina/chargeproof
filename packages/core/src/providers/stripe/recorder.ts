@@ -1,42 +1,80 @@
-import { existsSync } from "node:fs";
-import { createSyntheticUnknownEvents } from "../chaos/transforms.js";
-import { CHARGEPROOF_VERSION, type ScenarioName } from "../types.js";
+import { createPrng, normalizeSeed } from "../../chaos/prng.js";
+import {
+  deriveRecordingFromExisting,
+  findReusableRecording,
+} from "../../recording/derive.js";
+import { redactRecording } from "../../recording/redact.js";
+import type { RecordingEvent, RecordingV1 } from "../../recording/schema.js";
+import { saveRecording } from "../../recording/store.js";
+import { CHARGEPROOF_VERSION, type ScenarioName } from "../../types.js";
+import type { ProviderRecordOptions, ProviderRecordResult } from "../types.js";
 import { testClockName } from "./cleanup.js";
-import { advanceTestClockAndWait, type StripeTestClockObject } from "./clock.js";
-import { PINNED_STRIPE_API_VERSION } from "./constants.js";
-import { pollRunEvents, type StripeEventLike } from "./poller.js";
-import { redactRecording } from "./redact.js";
-import type { RecordingEvent, RecordingV1 } from "./schema.js";
-import { captureFinalSnapshots, collectStripeIdsFromValue } from "./snapshots.js";
-import { loadRecording, resolveRecordingPath, saveRecording } from "./store.js";
 import {
   createTestStripeClient,
   formatStripeApiError,
   generateRunId,
   stepIdempotencyKey,
   testEmailForRun,
-} from "./stripe-client.js";
-import { assertSafeStripeKey } from "./stripe-guard.js";
+} from "./client.js";
+import { advanceTestClockAndWait, type StripeTestClockObject } from "./clock.js";
+import { PINNED_STRIPE_API_VERSION } from "./constants.js";
+import { assertSafeStripeKey } from "./guard.js";
+import { pollRunEvents, type StripeEventLike } from "./poller.js";
+import { captureFinalSnapshots } from "./snapshots.js";
 
 const DAY_SECONDS = 86_400;
 const DUNNING_INITIAL_RENEWAL_DAYS = 32;
-// Incremental clock advances staying well within Stripe's 2-billing-interval advance cap.
 const DUNNING_RETRY_STEP_DAYS = [5, 7, 7, 10, 10] as const;
 
-const DERIVATION_SOURCE_CANDIDATES: readonly ScenarioName[] = [
-  "duplicate-storm",
-  "out-of-order",
-  "dunning",
-  "tampered-signature",
-  "replay-attack",
-];
-
-const PRIMARY_EVENT_PRIORITY = [
-  "invoice.paid",
-  "invoice.payment_succeeded",
-  "customer.subscription.created",
-  "customer.subscription.updated",
+const STRIPE_UNKNOWN_TEMPLATES = [
+  { type: "chargeproof.synthetic.unknown_v2", objectType: "chargeproof.unknown_resource", idPrefix: "cpunk" },
+  { type: "billing.credit_grant.updated", objectType: "billing.credit_grant", idPrefix: "credgr" },
+  { type: "climate.order.created", objectType: "climate.order", idPrefix: "climorder" },
 ] as const;
+
+export function buildStripeSyntheticUnknownEvents(input: {
+  seed: number;
+  apiVersion: string;
+}): RecordingEvent[] {
+  const prng = createPrng(normalizeSeed(input.seed));
+  const baseCreated = 1_765_908_000 + prng.int(0, 86_400);
+
+  return STRIPE_UNKNOWN_TEMPLATES.map((tpl, idx) => {
+    const eventId = `evt_cp_unknown_${prng.hex(8)}`;
+    const objectId = `${tpl.idPrefix}_${prng.hex(8)}`;
+    const created = baseCreated + idx;
+    const payload: Record<string, unknown> = {
+      id: eventId,
+      object: "event",
+      api_version: input.apiVersion,
+      created,
+      livemode: false,
+      pending_webhooks: 1,
+      request: { id: null, idempotency_key: null },
+      type: tpl.type,
+      data: {
+        object: {
+          id: objectId,
+          object: tpl.objectType,
+          livemode: false,
+          created,
+          status: "active",
+          metadata: {
+            chargeproof_scenario: "unknown-events",
+            chargeproof_synthetic: "true",
+          },
+        },
+      },
+    };
+    return {
+      id: eventId,
+      type: tpl.type,
+      occurredAt: new Date(created * 1000).toISOString(),
+      synthetic: true,
+      payload,
+    };
+  });
+}
 
 export interface StripeObjectBase {
   id: string;
@@ -56,10 +94,6 @@ export interface StripeSubscriptionLike extends StripeObjectBase {
   };
 }
 
-/**
- * Minimal structural subset of the official `Stripe` SDK used by the recorder.
- * Satisfied directly by `new Stripe(...)` and cleanly mockable in unit tests.
- */
 export interface StripeRecorderClient {
   products: {
     create(
@@ -163,37 +197,10 @@ export interface StripeRecorderClient {
   };
 }
 
-export interface RecordScenarioOptions {
+export interface RecordStripeScenarioOptions extends Omit<ProviderRecordOptions, "apiKey" | "client"> {
   scenario: ScenarioName;
   stripeKey?: string;
-  recordingsDir?: string;
-  cleanup?: boolean;
-  /** Optional existing recording to derive tampered-signature or replay-attack from (0 Stripe API calls). */
-  sourceRecording?: RecordingV1;
-  /** Optional scenario name/path in recordingsDir to derive tampered-signature or replay-attack from. */
-  sourceScenario?: string;
-  /** Seed used when recording synthetic unknown-events. */
-  seed?: number | string;
-  /** Register a SIGINT handler so Ctrl+C triggers --cleanup cleanly (default: true). */
-  handleSigint?: boolean;
-  onProgress?: (message: string) => void;
-  /** Optional injectable Stripe client for unit tests. */
   stripeClient?: StripeRecorderClient;
-  /** Optional polling configuration overrides (used in tests for fast polling). */
-  pollIntervalMs?: number;
-  pollTimeoutMs?: number;
-  clockPollIntervalMs?: number;
-  clockTimeoutMs?: number;
-  quiescencePass?: boolean;
-}
-
-export interface RecordScenarioResult {
-  recording: RecordingV1;
-  filePath?: string;
-  runId: string;
-  warnings: string[];
-  cleanedUp: boolean;
-  derivedFrom?: string;
 }
 
 async function createAndAttachCard(
@@ -224,126 +231,43 @@ function firstSubscriptionItem(sub: StripeSubscriptionLike): { id: string; price
   return { id: item.id, priceId: item.price?.id };
 }
 
-function pickPrimaryRealEvent(events: readonly RecordingEvent[]): RecordingEvent {
-  for (const preferred of PRIMARY_EVENT_PRIORITY) {
-    const match = events.find((e) => e.type === preferred);
-    if (match) {
-      return match;
-    }
-  }
-  return events[0]!;
-}
-
 /**
- * Derives a `tampered-signature` or `replay-attack` recording from an existing real recording
- * so those scenarios don't need to create redundant Stripe test objects.
+ * @experimental Stripe adapter is not yet verified against a live Stripe sandbox.
  */
-export function deriveRecordingFromExisting(
-  source: RecordingV1,
-  targetScenario: "tampered-signature" | "replay-attack",
-): RecordingV1 {
-  const primaryEvent = pickPrimaryRealEvent(source.events);
-
-  // Retain snapshots referenced by the selected event (or all source snapshots if small).
-  const referencedIds = new Set<string>();
-  collectStripeIdsFromValue(primaryEvent.data.object, referencedIds);
-  const snapshots: RecordingV1["snapshots"] = {};
-  for (const [id, snap] of Object.entries(source.snapshots)) {
-    if (referencedIds.size === 0 || referencedIds.has(id)) {
-      snapshots[id] = snap;
-    }
-  }
-
-  return redactRecording({
-    schemaVersion: 1,
-    scenario: targetScenario,
-    recordedAt: new Date().toISOString(),
-    stripeApiVersion: source.stripeApiVersion,
-    mode: "test",
-    metadata: {
-      recorderVersion: CHARGEPROOF_VERSION,
-      runId: source.metadata.runId,
-      cleanedUp: source.metadata.cleanedUp,
-      testClockIds: [],
-      objects: source.metadata.objects,
-      expectedFinalState: {},
-      notes: `Derived from existing "${source.scenario}" recording (0 new Stripe objects created).`,
-    },
-    snapshots: Object.keys(snapshots).length > 0 ? snapshots : source.snapshots,
-    events: [primaryEvent],
-  });
-}
-
-function findReusableRecording(
-  recordingsDir: string,
-  targetScenario: "tampered-signature" | "replay-attack",
-  explicitSource?: string,
-): { source: RecordingV1; label: string } | null {
-  if (explicitSource) {
-    const loaded = loadRecording(recordingsDir, explicitSource);
-    return { source: loaded, label: explicitSource };
-  }
-
-  for (const candidate of DERIVATION_SOURCE_CANDIDATES) {
-    if (candidate === targetScenario) {
-      continue;
-    }
-    const candidatePath = resolveRecordingPath(recordingsDir, candidate);
-    if (!existsSync(candidatePath)) {
-      continue;
-    }
-    try {
-      const loaded = loadRecording(recordingsDir, candidate);
-      if (loaded.metadata.synthetic !== true && loaded.events.length > 0) {
-        return { source: loaded, label: candidate };
-      }
-    } catch {
-      // Skip unreadable/invalid candidate and try next.
-    }
-  }
-
-  return null;
-}
-
-/**
- * Records REAL Stripe test-mode objects, Test Clock transitions, webhook events,
- * and final unexpanded object snapshots for a Chargeproof scenario.
- *
- * - `tampered-signature` and `replay-attack` derive from an existing recording when available (0 Stripe API calls).
- * - `unknown-events` writes explicitly labeled synthetic unmapped events (0 Stripe API calls).
- * - `--cleanup` runs in `finally` AND on `SIGINT` (Ctrl+C) so failed/interrupted runs don't orphan Stripe objects.
- */
-export async function recordScenario(
-  options: RecordScenarioOptions,
-): Promise<RecordScenarioResult> {
+export async function recordStripeScenario(
+  options: RecordStripeScenarioOptions,
+): Promise<ProviderRecordResult> {
   const log = options.onProgress ?? (() => undefined);
 
-  // 1. Synthetic unmapped events scenario (0 Stripe API calls; explicitly labeled synthetic).
   if (options.scenario === "unknown-events") {
     const runId = generateRunId();
-    const generated = createSyntheticUnknownEvents({
-      seed: options.seed,
+    const seed = normalizeSeed(options.seed);
+    const events = buildStripeSyntheticUnknownEvents({
+      seed,
       apiVersion: PINNED_STRIPE_API_VERSION,
     });
 
     const recording = redactRecording({
       schemaVersion: 1,
+      provider: "stripe",
       scenario: "unknown-events",
       recordedAt: new Date().toISOString(),
-      stripeApiVersion: PINNED_STRIPE_API_VERSION,
+      apiVersion: PINNED_STRIPE_API_VERSION,
       mode: "test",
       metadata: {
         recorderVersion: CHARGEPROOF_VERSION,
         runId,
         synthetic: true,
+        synthesizedFields: [],
         testClockIds: [],
+        simulationIds: [],
         objects: {},
         expectedFinalState: {},
         notes:
-          "Synthetic unmapped event types injected by Chargeproof (every other scenario uses real Stripe test-mode events only).",
+          "Synthetic unmapped event types injected by Chargeproof (every other scenario uses real events only).",
       },
       snapshots: {},
-      events: generated.events,
+      events,
     });
 
     const filePath = options.recordingsDir
@@ -359,17 +283,20 @@ export async function recordScenario(
     };
   }
 
-  // 2. Derive tampered-signature / replay-attack from an existing real recording when available.
   if (options.scenario === "tampered-signature" || options.scenario === "replay-attack") {
     const reusable = options.sourceRecording
       ? { source: options.sourceRecording, label: options.sourceRecording.scenario }
       : options.recordingsDir
-        ? findReusableRecording(options.recordingsDir, options.scenario, options.sourceScenario)
+        ? findReusableRecording(options.recordingsDir, options.scenario, "stripe", options.sourceScenario)
         : null;
 
     if (reusable) {
       log(`Deriving "${options.scenario}" from existing "${reusable.label}" recording (0 Stripe API calls)...`);
-      const recording = deriveRecordingFromExisting(reusable.source, options.scenario);
+      const recording = deriveRecordingFromExisting(reusable.source, options.scenario, [
+        "invoice.paid",
+        "invoice.payment_succeeded",
+        "customer.subscription.created",
+      ]);
       const filePath = options.recordingsDir
         ? saveRecording(options.recordingsDir, recording)
         : undefined;
@@ -385,7 +312,6 @@ export async function recordScenario(
     }
   }
 
-  // 3. Real Stripe test-mode recording: enforce test-mode key safety BEFORE any API call.
   const safeKey = assertSafeStripeKey(options.stripeKey);
   const stripe: StripeRecorderClient =
     options.stripeClient ?? (createTestStripeClient(safeKey) as unknown as StripeRecorderClient);
@@ -407,9 +333,7 @@ export async function recordScenario(
 
     log("Cleaning up Stripe test objects created during this run...");
     for (const clockId of testClockIds) {
-      if (deletedIds.has(clockId)) {
-        continue;
-      }
+      if (deletedIds.has(clockId)) continue;
       deletedIds.add(clockId);
       try {
         await stripe.testHelpers.testClocks.del(clockId);
@@ -418,9 +342,7 @@ export async function recordScenario(
       }
     }
     for (const customerId of nonClockCustomerIds) {
-      if (deletedIds.has(customerId)) {
-        continue;
-      }
+      if (deletedIds.has(customerId)) continue;
       deletedIds.add(customerId);
       try {
         await stripe.customers.del(customerId);
@@ -432,13 +354,9 @@ export async function recordScenario(
   };
 
   let sigintHandler: (() => void) | undefined;
-  const shouldHandleSigint = Boolean(options.cleanup && options.handleSigint !== false);
-
-  if (shouldHandleSigint) {
+  if (options.cleanup && options.handleSigint !== false) {
     sigintHandler = () => {
-      if (interrupted) {
-        return;
-      }
+      if (interrupted) return;
       interrupted = true;
       log("Received SIGINT — cleaning up Stripe test objects before exiting...");
       void performCleanup().finally(() => {
@@ -482,8 +400,6 @@ export async function recordScenario(
 
         const startFrozenTime = Math.floor(Date.now() / 1000);
 
-        // --- Subscription A: frozen at `past_due` after 1st failed renewal ---
-        log("Creating Test Clock A & Subscription A (past_due probe)...");
         const clockA = await stripe.testHelpers.testClocks.create(
           { frozen_time: startFrozenTime, name: testClockName(runId, "past-due") },
           { idempotencyKey: stepIdempotencyKey(runId, "clock-a") },
@@ -530,7 +446,6 @@ export async function recordScenario(
           { idempotencyKey: stepIdempotencyKey(runId, "sub-a-swap-pm") },
         );
 
-        log("Advancing Test Clock A past first renewal to trigger past_due...");
         const clockAState = await advanceTestClockAndWait({
           stripe,
           clockId: clockA.id,
@@ -543,8 +458,6 @@ export async function recordScenario(
 
         const finalSubA = await stripe.subscriptions.retrieve(subA.id);
 
-        // --- Subscription B: advances through retries to account's terminal dunning status ---
-        log("Creating Test Clock B & Subscription B (terminal dunning probe)...");
         const clockB = await stripe.testHelpers.testClocks.create(
           { frozen_time: startFrozenTime, name: testClockName(runId, "terminal") },
           { idempotencyKey: stepIdempotencyKey(runId, "clock-b") },
@@ -591,7 +504,6 @@ export async function recordScenario(
           { idempotencyKey: stepIdempotencyKey(runId, "sub-b-swap-pm") },
         );
 
-        log("Advancing Test Clock B through renewal and dunning retries...");
         let clockBFrozen = clockB.frozen_time;
         let clockBTarget = startFrozenTime + DUNNING_INITIAL_RENEWAL_DAYS * DAY_SECONDS;
         const clockBAfterRenewal = await advanceTestClockAndWait({
@@ -612,7 +524,6 @@ export async function recordScenario(
           }
           const deltaDays = DUNNING_RETRY_STEP_DAYS[stepIdx]!;
           clockBTarget = clockBFrozen + deltaDays * DAY_SECONDS;
-          log(`Advancing Test Clock B +${deltaDays}d (current status: ${finalSubB.status})...`);
           const advanced = await advanceTestClockAndWait({
             stripe,
             clockId: clockB.id,
@@ -629,9 +540,7 @@ export async function recordScenario(
         if (finalSubB.status === "past_due") {
           const msg =
             `Stripe left Subscription B ("${subB.id}") in status "past_due" after all dunning clock advances. ` +
-            `Your Stripe account's revenue-recovery setting likely leaves failed subscriptions as past_due. ` +
-            `To test automatic cancellation, update Stripe Dashboard -> Billing -> Revenue recovery -> Retries -> ` +
-            `"After all payment retries fail" to "Cancel subscription" (or assert against your account's observed status "${finalSubB.status}").`;
+            `Update Stripe Dashboard -> Billing -> Revenue recovery -> Retries -> "After all payment retries fail" to "Cancel subscription".`;
           warnings.push(msg);
           notes = msg;
         }
@@ -662,7 +571,6 @@ export async function recordScenario(
           failedAttempts: 0,
         };
       } else if (options.scenario === "out-of-order") {
-        log(`Creating Stripe product, starter/pro prices, customer & subscription (run ${runId})...`);
         const product = await stripe.products.create(
           { name: `Chargeproof Out-of-Order (${runId})`, metadata: { chargeproof_run_id: runId } },
           { idempotencyKey: stepIdempotencyKey(runId, "product") },
@@ -721,7 +629,6 @@ export async function recordScenario(
         const subItem = firstSubscriptionItem(sub);
         trackedIds.add(subItem.id);
 
-        log("Updating subscription from starter -> pro to generate real subscription.updated event...");
         await stripe.subscriptions.update(
           sub.id,
           {
@@ -752,8 +659,6 @@ export async function recordScenario(
           "customer.subscription.updated",
         ];
       } else {
-        // duplicate-storm, or tampered-signature/replay-attack when no existing recording was found.
-        log(`Creating Stripe product, price, customer & subscription (run ${runId})...`);
         const product = await stripe.products.create(
           {
             name: `Chargeproof ${options.scenario} (${runId})`,
@@ -823,7 +728,6 @@ export async function recordScenario(
       throw new Error(formatStripeApiError(error));
     }
 
-    log("Polling stripe.events.list for real events generated by this run...");
     events = await pollRunEvents({
       stripe,
       runId,
@@ -842,7 +746,6 @@ export async function recordScenario(
       expectedFinalState["failedPaymentCount"] = dunningAccountBehavior.failedAttempts;
     }
 
-    log("Capturing unexpanded final snapshots of all referenced Stripe objects...");
     const snapshotResult = await captureFinalSnapshots({
       stripe,
       events,
@@ -854,7 +757,6 @@ export async function recordScenario(
     if (sigintHandler) {
       process.off("SIGINT", sigintHandler);
     }
-    // Always run --cleanup in finally (after snapshots succeed, or on error/failure so objects aren't orphaned).
     if (options.cleanup) {
       await performCleanup();
     }
@@ -862,15 +764,19 @@ export async function recordScenario(
 
   const rawRecording: RecordingV1 = {
     schemaVersion: 1,
+    provider: "stripe",
     scenario: options.scenario,
     recordedAt: new Date().toISOString(),
-    stripeApiVersion: PINNED_STRIPE_API_VERSION,
+    apiVersion: PINNED_STRIPE_API_VERSION,
     mode: "test",
     metadata: {
       recorderVersion: CHARGEPROOF_VERSION,
       runId,
       cleanedUp,
+      collectionMode: "automatic",
+      synthesizedFields: [],
       testClockIds,
+      simulationIds: [],
       objects: objectsMeta,
       expectedFinalState,
       ...(dunningAccountBehavior ? { dunningAccountBehavior } : {}),

@@ -1,5 +1,5 @@
-import type { RecordingEvent, StripeObjectSnapshot } from "./schema.js";
-import { formatStripeApiError } from "./stripe-client.js";
+import type { RecordingEvent, SnapshotEntry } from "../../recording/schema.js";
+import { formatStripeApiError } from "./client.js";
 
 const SNAPSHOT_ID_PATTERN =
   /^(?:cus|sub|si|in|pi|ch|price|prod|pm)_[A-Za-z0-9]+$/;
@@ -35,11 +35,6 @@ export interface StripeSnapshotClient {
   paymentMethods: StripeRetrieveResource;
 }
 
-/**
- * Recursively walks any event payload or Stripe object to collect all referenced Stripe IDs
- * across customer, subscription, subscription_item, invoice, payment_intent, charge, price,
- * product, and payment_method resources.
- */
 export function collectStripeIdsFromValue(value: unknown, out: Set<string>): void {
   if (typeof value === "string") {
     if (SNAPSHOT_ID_PATTERN.test(value)) {
@@ -70,13 +65,9 @@ function isExpandedStripeObject(value: unknown): value is { id: string; object: 
   return typeof rec["id"] === "string" && typeof rec["object"] === "string";
 }
 
-/**
- * Strips SDK-attached response metadata and ensures expandable single-object references
- * are stored unexpanded as string IDs so the offline mock can resolve `expand[]` on demand.
- */
 export function normalizeUnexpandedSnapshot(
   raw: Record<string, unknown>,
-): StripeObjectSnapshot {
+): { id: string; entry: SnapshotEntry } {
   const clone = JSON.parse(JSON.stringify(raw)) as Record<string, unknown>;
   delete clone["lastResponse"];
 
@@ -101,46 +92,36 @@ export function normalizeUnexpandedSnapshot(
   }
 
   const collapsed = collapse(clone) as Record<string, unknown>;
-  if (typeof collapsed["id"] !== "string" || typeof collapsed["object"] !== "string") {
+  const id = collapsed["id"];
+  const resource = collapsed["object"];
+  if (typeof id !== "string" || typeof resource !== "string") {
     throw new Error(
       `Retrieved Stripe object is missing required "id" or "object" discriminator field.`,
     );
   }
 
-  return collapsed as StripeObjectSnapshot;
+  return {
+    id,
+    entry: {
+      resource,
+      data: collapsed,
+    },
+  };
 }
 
 async function retrieveById(
   stripe: StripeSnapshotClient,
   id: string,
 ): Promise<Record<string, unknown> | null> {
-  if (id.startsWith("cus_")) {
-    return stripe.customers.retrieve(id);
-  }
-  if (id.startsWith("sub_")) {
-    return stripe.subscriptions.retrieve(id);
-  }
-  if (id.startsWith("si_")) {
-    return stripe.subscriptionItems.retrieve(id);
-  }
-  if (id.startsWith("in_")) {
-    return stripe.invoices.retrieve(id);
-  }
-  if (id.startsWith("pi_")) {
-    return stripe.paymentIntents.retrieve(id);
-  }
-  if (id.startsWith("ch_")) {
-    return stripe.charges.retrieve(id);
-  }
-  if (id.startsWith("price_")) {
-    return stripe.prices.retrieve(id);
-  }
-  if (id.startsWith("prod_")) {
-    return stripe.products.retrieve(id);
-  }
-  if (id.startsWith("pm_")) {
-    return stripe.paymentMethods.retrieve(id);
-  }
+  if (id.startsWith("cus_")) return stripe.customers.retrieve(id);
+  if (id.startsWith("sub_")) return stripe.subscriptions.retrieve(id);
+  if (id.startsWith("si_")) return stripe.subscriptionItems.retrieve(id);
+  if (id.startsWith("in_")) return stripe.invoices.retrieve(id);
+  if (id.startsWith("pi_")) return stripe.paymentIntents.retrieve(id);
+  if (id.startsWith("ch_")) return stripe.charges.retrieve(id);
+  if (id.startsWith("price_")) return stripe.prices.retrieve(id);
+  if (id.startsWith("prod_")) return stripe.products.retrieve(id);
+  if (id.startsWith("pm_")) return stripe.paymentMethods.retrieve(id);
   return null;
 }
 
@@ -151,14 +132,10 @@ export interface CaptureFinalSnapshotsInput {
 }
 
 export interface CaptureFinalSnapshotsResult {
-  snapshots: Record<string, StripeObjectSnapshot>;
+  snapshots: Record<string, SnapshotEntry>;
   warnings: string[];
 }
 
-/**
- * Walks all captured events (and seed IDs) to discover every referenced Stripe object ID,
- * then retrieves each object's final unexpanded state into a single flat map keyed by object ID.
- */
 export async function captureFinalSnapshots(
   input: CaptureFinalSnapshotsInput,
 ): Promise<CaptureFinalSnapshotsResult> {
@@ -171,12 +148,12 @@ export async function captureFinalSnapshots(
     }
   }
   for (const event of input.events) {
-    collectStripeIdsFromValue(event.data.object, discovered);
+    collectStripeIdsFromValue(event.payload, discovered);
   }
 
   const queue: string[] = [...discovered];
   const visited = new Set<string>();
-  const snapshots: Record<string, StripeObjectSnapshot> = {};
+  const snapshots: Record<string, SnapshotEntry> = {};
   const warnings: string[] = [];
 
   while (queue.length > 0 && visited.size < MAX_SNAPSHOT_OBJECTS) {
@@ -192,7 +169,6 @@ export async function captureFinalSnapshots(
         continue;
       }
 
-      // Discover any newly referenced IDs from the retrieved object BEFORE collapsing references.
       const nestedIds = new Set<string>();
       collectStripeIdsFromValue(retrieved, nestedIds);
       for (const nestedId of nestedIds) {
@@ -202,7 +178,7 @@ export async function captureFinalSnapshots(
       }
 
       const normalized = normalizeUnexpandedSnapshot(retrieved);
-      snapshots[normalized.id] = normalized;
+      snapshots[normalized.id] = normalized.entry;
     } catch (error) {
       const err = error as { code?: string; statusCode?: number };
       if (err?.code === "resource_missing" || err?.statusCode === 404) {

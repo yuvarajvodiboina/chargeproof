@@ -1,39 +1,10 @@
-import { PINNED_STRIPE_API_VERSION } from "../recording/constants.js";
+import { DEFAULT_PROVIDER, getProviderAdapter } from "../providers/registry.js";
 import type { RecordingEvent, RecordingV1 } from "../recording/schema.js";
-import type { DeliveryStep, SeededDeliveryPlan } from "../types.js";
+import type { DeliveryStep, ProviderName, SeededDeliveryPlan } from "../types.js";
 import { createPrng, normalizeSeed, type SeededPrng } from "./prng.js";
 import type { ChaosTransformOptions } from "./types.js";
 
 const DEFAULT_DUPLICATE_CONCURRENCY = 5;
-const DEFAULT_REPLAY_AGE_SECONDS = 600;
-const PRIMARY_BILLING_EVENT_PRIORITY = [
-  "invoice.paid",
-  "invoice.payment_succeeded",
-  "customer.subscription.created",
-  "customer.subscription.updated",
-] as const;
-
-const UNKNOWN_EVENT_TEMPLATES: readonly {
-  type: string;
-  objectType: string;
-  idPrefix: string;
-}[] = [
-  {
-    type: "chargeproof.synthetic.unknown_v2",
-    objectType: "chargeproof.unknown_resource",
-    idPrefix: "cpunk",
-  },
-  {
-    type: "billing.credit_grant.updated",
-    objectType: "billing.credit_grant",
-    idPrefix: "credgr",
-  },
-  {
-    type: "climate.order.created",
-    objectType: "climate.order",
-    idPrefix: "climorder",
-  },
-];
 
 function requireRecording(
   recording: RecordingV1 | null,
@@ -41,7 +12,7 @@ function requireRecording(
 ): RecordingV1 {
   if (!recording || recording.events.length === 0) {
     throw new Error(
-      `Scenario "${scenario}" requires a recording with at least one real Stripe event.`,
+      `Scenario "${scenario}" requires a recording with at least one real provider event.`,
     );
   }
   return recording;
@@ -49,6 +20,7 @@ function requireRecording(
 
 function selectPrimaryEvent(
   events: readonly RecordingEvent[],
+  priorityTypes: readonly string[],
   targetEventType?: string,
 ): RecordingEvent {
   if (targetEventType) {
@@ -62,7 +34,7 @@ function selectPrimaryEvent(
     return matched;
   }
 
-  for (const preferredType of PRIMARY_BILLING_EVENT_PRIORITY) {
+  for (const preferredType of priorityTypes) {
     const matched = events.find((event) => event.type === preferredType);
     if (matched) {
       return matched;
@@ -75,7 +47,7 @@ function selectPrimaryEvent(
 function sortChronologically(events: readonly RecordingEvent[]): RecordingEvent[] {
   return events
     .map((event, index) => ({ event, index }))
-    .sort((a, b) => a.event.created - b.event.created || a.index - b.index)
+    .sort((a, b) => a.event.occurredAt.localeCompare(b.event.occurredAt) || a.index - b.index)
     .map((entry) => entry.event);
 }
 
@@ -99,6 +71,8 @@ function sameEventOrder(
 function isAdversariallyOutOfOrder(
   candidate: readonly RecordingEvent[],
   baseline: readonly RecordingEvent[],
+  anchors: readonly string[],
+  mutations: readonly string[],
 ): boolean {
   if (baseline.length <= 1) {
     return true;
@@ -108,25 +82,14 @@ function isAdversariallyOutOfOrder(
     return false;
   }
 
-  // If the recording has both an initial creation/checkout event and a later
-  // subscription update/deletion, require at least one update/delete to arrive BEFORE creation.
-  const anchorIndex = candidate.findIndex(
-    (e) =>
-      e.type === "customer.subscription.created" ||
-      e.type === "checkout.session.completed",
-  );
-  const hasLaterMutation = baseline.some(
-    (e) =>
-      e.type === "customer.subscription.updated" ||
-      e.type === "customer.subscription.deleted",
-  );
+  const anchorSet = new Set(anchors);
+  const mutationSet = new Set(mutations);
+
+  const anchorIndex = candidate.findIndex((e) => anchorSet.has(e.type));
+  const hasLaterMutation = baseline.some((e) => mutationSet.has(e.type));
 
   if (anchorIndex !== -1 && hasLaterMutation) {
-    const firstMutationIndex = candidate.findIndex(
-      (e) =>
-        e.type === "customer.subscription.updated" ||
-        e.type === "customer.subscription.deleted",
-    );
+    const firstMutationIndex = candidate.findIndex((e) => mutationSet.has(e.type));
     return firstMutationIndex !== -1 && firstMutationIndex < anchorIndex;
   }
 
@@ -134,13 +97,15 @@ function isAdversariallyOutOfOrder(
 }
 
 /**
- * Duplicate Storm: fires N identical deliveries (same event.id) concurrently via Promise.all.
+ * Duplicate Storm: fires N identical deliveries (same event ID, same payload/notification_id)
+ * concurrently via Promise.all.
  */
 export function duplicateStormTransform(
   recording: RecordingV1 | null,
   options: ChaosTransformOptions = {},
 ): SeededDeliveryPlan {
   const rec = requireRecording(recording, "duplicate-storm");
+  const adapter = getProviderAdapter(rec.provider);
   const seed = normalizeSeed(options.seed);
   const concurrency = options.concurrency ?? DEFAULT_DUPLICATE_CONCURRENCY;
 
@@ -148,8 +113,12 @@ export function duplicateStormTransform(
     throw new Error(`Duplicate storm concurrency must be an integer >= 2, got ${concurrency}.`);
   }
 
-  const target = selectPrimaryEvent(rec.events, options.targetEventType);
-  const rawBody = JSON.stringify(target);
+  const target = selectPrimaryEvent(
+    rec.events,
+    adapter.eventRoles.primaryBilling,
+    options.targetEventType,
+  );
+  const rawBody = JSON.stringify(target.payload);
 
   const steps: DeliveryStep[] = Array.from({ length: concurrency }, (_, idx) => ({
     stepId: `dup-${idx + 1}`,
@@ -162,6 +131,7 @@ export function duplicateStormTransform(
   }));
 
   return {
+    provider: rec.provider,
     scenario: "duplicate-storm",
     seed,
     waves: [
@@ -176,25 +146,26 @@ export function duplicateStormTransform(
 }
 
 /**
- * Out-of-Order: shuffles strictly REAL recorded events (e.g. customer.subscription.created,
- * customer.subscription.updated, invoice.paid) using a seeded PRNG so that a later subscription
- * update/deletion arrives before creation. Never synthesizes fake checkout.session.completed events.
+ * Out-of-Order: shuffles strictly REAL recorded events using a seeded PRNG so that a later
+ * subscription update/cancellation arrives before creation/activation.
  */
 export function outOfOrderTransform(
   recording: RecordingV1 | null,
   options: ChaosTransformOptions = {},
 ): SeededDeliveryPlan {
   const rec = requireRecording(recording, "out-of-order");
+  const adapter = getProviderAdapter(rec.provider);
   const prng = createPrng(normalizeSeed(options.seed));
   const baseline = sortChronologically(rec.events);
 
+  const { createdAnchors, laterMutations } = adapter.eventRoles;
   let ordered: RecordingEvent[] = baseline;
 
   if (baseline.length >= 2) {
     let found: RecordingEvent[] | null = null;
     for (let attempt = 0; attempt < 32; attempt++) {
       const candidate = prng.shuffle(baseline);
-      if (isAdversariallyOutOfOrder(candidate, baseline)) {
+      if (isAdversariallyOutOfOrder(candidate, baseline, createdAnchors, laterMutations)) {
         found = candidate;
         break;
       }
@@ -203,15 +174,10 @@ export function outOfOrderTransform(
     if (found) {
       ordered = found;
     } else {
-      // Deterministic fallback: promote the latest subscription update/delete to the front,
-      // and shuffle the remaining events with the seeded PRNG.
+      const mutationSet = new Set(laterMutations);
       const latestMutationIdx = [...baseline]
         .reverse()
-        .findIndex(
-          (e) =>
-            e.type === "customer.subscription.updated" ||
-            e.type === "customer.subscription.deleted",
-        );
+        .findIndex((e) => mutationSet.has(e.type));
 
       if (latestMutationIdx !== -1) {
         const realIdx = baseline.length - 1 - latestMutationIdx;
@@ -231,7 +197,7 @@ export function outOfOrderTransform(
       label: `Out-of-order #${idx + 1}/${ordered.length} (${event.type})`,
       eventId: event.id,
       eventType: event.type,
-      rawBody: JSON.stringify(event),
+      rawBody: JSON.stringify(event.payload),
       signing: { kind: "valid" },
       ...(jitter !== undefined ? { delayBeforeMs: jitter } : {}),
       expect: { statusRange: [200, 299] },
@@ -239,6 +205,7 @@ export function outOfOrderTransform(
   });
 
   return {
+    provider: rec.provider,
     scenario: "out-of-order",
     seed: prng.seed,
     waves: [
@@ -253,8 +220,8 @@ export function outOfOrderTransform(
 }
 
 /**
- * Dunning: replays recorded Test-Clock dunning events in chronological order
- * (sequentially, signing each event right before sending).
+ * Dunning: replays recorded dunning events sequentially in strict chronological order,
+ * signing each event right before sending.
  */
 export function dunningTransform(
   recording: RecordingV1 | null,
@@ -271,7 +238,7 @@ export function dunningTransform(
       label: `Dunning #${idx + 1}/${chronological.length} (${event.type})`,
       eventId: event.id,
       eventType: event.type,
-      rawBody: JSON.stringify(event),
+      rawBody: JSON.stringify(event.payload),
       signing: { kind: "valid" },
       ...(jitter !== undefined ? { delayBeforeMs: jitter } : {}),
       expect: { statusRange: [200, 299] },
@@ -279,6 +246,7 @@ export function dunningTransform(
   });
 
   return {
+    provider: rec.provider,
     scenario: "dunning",
     seed: prng.seed,
     waves: [
@@ -301,10 +269,16 @@ export function tamperedSignatureTransform(
   options: ChaosTransformOptions = {},
 ): SeededDeliveryPlan {
   const rec = requireRecording(recording, "tampered-signature");
+  const adapter = getProviderAdapter(rec.provider);
   const seed = normalizeSeed(options.seed);
-  const target = selectPrimaryEvent(rec.events, options.targetEventType);
+  const target = selectPrimaryEvent(
+    rec.events,
+    adapter.eventRoles.primaryBilling,
+    options.targetEventType,
+  );
 
   return {
+    provider: rec.provider,
     scenario: "tampered-signature",
     seed,
     waves: [
@@ -318,7 +292,7 @@ export function tamperedSignatureTransform(
             label: `Tampered payload (${target.type})`,
             eventId: target.id,
             eventType: target.type,
-            rawBody: JSON.stringify(target),
+            rawBody: JSON.stringify(target.payload),
             signing: { kind: "tampered" },
             expect: { statusCodes: [400, 401] },
           },
@@ -330,25 +304,35 @@ export function tamperedSignatureTransform(
 
 /**
  * Replay Attack: signs the exact raw body with a valid HMAC-SHA256 signature whose
- * timestamp is older than Stripe's 5-minute tolerance window (default 600s old).
+ * timestamp exceeds the provider SDK's replay tolerance window.
  */
 export function replayAttackTransform(
   recording: RecordingV1 | null,
   options: ChaosTransformOptions = {},
 ): SeededDeliveryPlan {
   const rec = requireRecording(recording, "replay-attack");
+  const adapter = getProviderAdapter(rec.provider);
   const seed = normalizeSeed(options.seed);
-  const replayAgeSeconds = options.replayAgeSeconds ?? DEFAULT_REPLAY_AGE_SECONDS;
+  const replayAgeSeconds =
+    options.replayAgeSeconds ?? adapter.eventRoles.defaultReplayAgeSeconds;
 
-  if (!Number.isFinite(replayAgeSeconds) || replayAgeSeconds <= 300) {
+  if (
+    !Number.isFinite(replayAgeSeconds) ||
+    replayAgeSeconds <= adapter.eventRoles.minReplayAgeSeconds
+  ) {
     throw new Error(
-      `replayAgeSeconds must be > 300 seconds to exceed Stripe's 5-minute tolerance, got ${replayAgeSeconds}.`,
+      `replayAgeSeconds must be > ${adapter.eventRoles.minReplayAgeSeconds}s for provider "${rec.provider}", got ${replayAgeSeconds}.`,
     );
   }
 
-  const target = selectPrimaryEvent(rec.events, options.targetEventType);
+  const target = selectPrimaryEvent(
+    rec.events,
+    adapter.eventRoles.primaryBilling,
+    options.targetEventType,
+  );
 
   return {
+    provider: rec.provider,
     scenario: "replay-attack",
     seed,
     waves: [
@@ -362,7 +346,7 @@ export function replayAttackTransform(
             label: `Replay attack -${replayAgeSeconds}s (${target.type})`,
             eventId: target.id,
             eventType: target.type,
-            rawBody: JSON.stringify(target),
+            rawBody: JSON.stringify(target.payload),
             signing: { kind: "valid", timestampOffsetSeconds: -replayAgeSeconds },
             expect: { statusCodes: [400, 401] },
           },
@@ -372,58 +356,31 @@ export function replayAttackTransform(
   };
 }
 
-/**
- * Generates deterministic seeded synthetic unmapped Stripe-shaped events for `unknown-events`.
- * Clearly tagged with `synthetic: true` (every other scenario uses real Stripe events only).
- */
 export function createSyntheticUnknownEvents(options: {
+  provider?: ProviderName;
   seed?: number | string;
   apiVersion?: string;
 } = {}): { seed: number; events: RecordingEvent[] } {
-  const prng = createPrng(normalizeSeed(options.seed));
-  const apiVersion = options.apiVersion ?? PINNED_STRIPE_API_VERSION;
-  const baseCreated = 1_765_908_000 + prng.int(0, 86_400);
-
-  const events: RecordingEvent[] = UNKNOWN_EVENT_TEMPLATES.map((tpl, idx) => {
-    const eventId = `evt_cp_unknown_${prng.hex(8)}`;
-    const objectId = `${tpl.idPrefix}_${prng.hex(8)}`;
-    return {
-      id: eventId,
-      object: "event",
-      api_version: apiVersion,
-      created: baseCreated + idx,
-      livemode: false,
-      synthetic: true,
-      pending_webhooks: 1,
-      request: { id: null, idempotency_key: null },
-      type: tpl.type,
-      data: {
-        object: {
-          id: objectId,
-          object: tpl.objectType,
-          livemode: false,
-          created: baseCreated + idx,
-          status: "active",
-          metadata: {
-            chargeproof_scenario: "unknown-events",
-            chargeproof_synthetic: "true",
-          },
-        },
-      },
-    };
+  const provider = options.provider ?? DEFAULT_PROVIDER;
+  const adapter = getProviderAdapter(provider);
+  const seed = normalizeSeed(options.seed);
+  const events = adapter.eventRoles.buildSyntheticUnknownEvents({
+    seed,
+    apiVersion: options.apiVersion ?? adapter.pinnedApiVersion,
   });
-
-  return { seed: prng.seed, events };
+  return { seed, events };
 }
 
 /**
- * Unknown Events: injects 3 validly signed synthetic unmapped event types using deterministic seeded IDs
- * (or replays a recorded synthetic unknown-events file). Every step is explicitly marked `synthetic: true`.
+ * Unknown Events: injects 3 validly signed synthetic unmapped event types shaped for the
+ * active provider (or replays a recorded synthetic unknown-events file). Every step is marked `synthetic: true`.
  */
 export function unknownEventsTransform(
   recording: RecordingV1 | null,
   options: ChaosTransformOptions = {},
 ): SeededDeliveryPlan {
+  const provider = recording?.provider ?? options.provider ?? DEFAULT_PROVIDER;
+  const adapter = getProviderAdapter(provider);
   const prng = createPrng(normalizeSeed(options.seed));
 
   const useRecordedSynthetic =
@@ -434,21 +391,19 @@ export function unknownEventsTransform(
 
   const events = useRecordedSynthetic
     ? recording.events
-    : createSyntheticUnknownEvents({
+    : adapter.eventRoles.buildSyntheticUnknownEvents({
         seed: prng.seed,
-        apiVersion: recording?.stripeApiVersion ?? PINNED_STRIPE_API_VERSION,
-      }).events;
+        apiVersion: recording?.apiVersion ?? adapter.pinnedApiVersion,
+      });
 
   const steps: DeliveryStep[] = events.map((event, idx) => {
-    // Strip Chargeproof's `synthetic` recording marker from the wire JSON payload while keeping metadata tag.
-    const { synthetic: _marker, ...wireEvent } = event;
     const jitter = idx > 0 ? computeJitter(prng, options.jitterMaxMs) : undefined;
     return {
       stepId: `unknown-${idx + 1}`,
       label: `Unknown event #${idx + 1}/${events.length} (${event.type})`,
       eventId: event.id,
       eventType: event.type,
-      rawBody: JSON.stringify(wireEvent),
+      rawBody: JSON.stringify(event.payload),
       signing: { kind: "valid" },
       synthetic: true,
       ...(jitter !== undefined ? { delayBeforeMs: jitter } : {}),
@@ -457,12 +412,13 @@ export function unknownEventsTransform(
   });
 
   return {
+    provider,
     scenario: "unknown-events",
     seed: prng.seed,
     waves: [
       {
         waveId: "unknown-events-wave",
-        label: `Deliver ${steps.length} synthetic unmapped Stripe event types`,
+        label: `Deliver ${steps.length} synthetic unmapped ${provider} event types`,
         mode: "sequential",
         steps,
       },

@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { DEFAULT_OFFLINE_MOCK_PORT } from "../recording/constants.js";
-import { SCENARIO_NAMES, type ScenarioName } from "../types.js";
+import { DEFAULT_OFFLINE_MOCK_PORT } from "../providers/stripe/constants.js";
+import { PROVIDER_NAMES, SCENARIO_NAMES, type ScenarioName } from "../types.js";
 
 const ENV_VAR_NAME_REGEX = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const SECRET_VALUE_PREFIX_REGEX = /^(?:whsec_|sk_live_|sk_test_|rk_live_|rk_test_)/;
@@ -114,6 +114,7 @@ export const AppProcessConfigSchema = z.object({
 });
 
 export const ChargeproofConfigSchema = z.object({
+  provider: z.enum(PROVIDER_NAMES).default("paddle"),
   endpoint: z
     .string()
     .url()
@@ -123,13 +124,15 @@ export const ChargeproofConfigSchema = z.object({
   webhookSecretEnv: z
     .string()
     .min(1)
-    .refine((value) => !SECRET_VALUE_PREFIX_REGEX.test(value), {
+    .refine((value) => !SECRET_VALUE_PREFIX_REGEX.test(value) && !value.startsWith("pdl_"), {
       message:
-        "webhookSecretEnv must be an environment variable name (e.g. STRIPE_WEBHOOK_SECRET), never a raw secret value.",
+        "webhookSecretEnv must be an environment variable name (e.g. PADDLE_WEBHOOK_SECRET), never a raw secret value.",
     })
     .refine((value) => ENV_VAR_NAME_REGEX.test(value), {
       message: "webhookSecretEnv must be a valid environment variable name.",
     }),
+  apiVersion: z.string().min(1).optional(),
+  /** @deprecated Prefer `apiVersion`. Retained for compatibility with Stripe configs. */
   stripeApiVersion: z.string().min(1).optional(),
   recordingsDir: z.string().min(1).default(".chargeproof/recordings"),
   latencyBudgetMs: z.number().int().positive().default(5000),

@@ -8,5 +8,12 @@ export default defineConfig({
   dts: false,
   clean: true,
   noExternal: ["@chargeproof/core"],
-  external: ["@clack/prompts", "better-sqlite3", "pg", "stripe", "zod"],
+  external: [
+    "@clack/prompts",
+    "@paddle/paddle-node-sdk",
+    "better-sqlite3",
+    "pg",
+    "stripe",
+    "zod",
+  ],
 });

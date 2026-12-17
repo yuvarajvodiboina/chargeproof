@@ -5,14 +5,17 @@ import { formatTerminalReport } from "./terminal.js";
 describe("formatTerminalReport", () => {
   it("renders pass/fail per assertion, delivery latencies, seed, warnings, and failure diagnostics", () => {
     const failedResult: ScenarioRunResult = {
+      provider: "paddle",
       scenario: "duplicate-storm",
       seed: 424242,
       endpoint: "http://localhost:3000/api/webhooks/buggy",
+      synthesizedFields: ["notification_id"],
       startedAt: "2026-12-17T10:00:00.000Z",
       finishedAt: "2026-12-17T10:00:01.000Z",
       durationMs: 215.4,
       passed: false,
       delivery: {
+        provider: "paddle",
         endpoint: "http://localhost:3000/api/webhooks/buggy",
         scenario: "duplicate-storm",
         seed: 424242,
@@ -24,15 +27,16 @@ describe("formatTerminalReport", () => {
           {
             stepId: "dup-1",
             waveId: "w1",
-            label: "Duplicate #1/5 (invoice.paid)",
+            label: "Duplicate #1/5 (transaction.billed)",
             eventId: "evt_123",
-            eventType: "invoice.paid",
+            eventType: "transaction.billed",
             startedAtMs: 0,
             finishedAtMs: 25,
             latencyMs: 25,
             status: 200,
             responseBody: "ok",
-            signatureHeader: "t=1,v1=abc",
+            signatureHeaderName: "Paddle-Signature",
+            signatureHeader: "ts=1;h1=abc",
             bodyByteLength: 100,
             passedExpectations: true,
             failureReasons: [],
@@ -91,6 +95,8 @@ describe("formatTerminalReport", () => {
     });
 
     expect(output).toContain("FAIL Duplicate Storm (duplicate-storm)");
+    expect(output).toContain("Provider: paddle");
+    expect(output).toContain("synthesized field(s): notification_id");
     expect(output).toContain("Seed:     424242");
     expect(output).toContain("--seed 424242");
     expect(output).toContain("WARN Stripe API version mismatch");
@@ -104,14 +110,17 @@ describe("formatTerminalReport", () => {
 
   it("labels synthetic unknown-events clearly in the terminal report", () => {
     const syntheticResult: ScenarioRunResult = {
+      provider: "paddle",
       scenario: "unknown-events",
       seed: 99,
       endpoint: "http://localhost:3000/api/webhooks/fixed",
+      synthesizedFields: [],
       startedAt: "2026-12-17T10:00:00.000Z",
       finishedAt: "2026-12-17T10:00:00.100Z",
       durationMs: 42,
       passed: true,
       delivery: {
+        provider: "paddle",
         endpoint: "http://localhost:3000/api/webhooks/fixed",
         scenario: "unknown-events",
         seed: 99,
@@ -132,7 +141,8 @@ describe("formatTerminalReport", () => {
             latencyMs: 12,
             status: 200,
             responseBody: "ok",
-            signatureHeader: "t=1,v1=abc",
+            signatureHeaderName: "Paddle-Signature",
+            signatureHeader: "ts=1;h1=abc",
             bodyByteLength: 100,
             passedExpectations: true,
             failureReasons: [],

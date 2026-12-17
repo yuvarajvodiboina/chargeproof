@@ -72,11 +72,15 @@ export function buildRecordingVariableContext(
 
   const objects = recording.metadata.objects;
   const firstEvent = recording.events[0];
-  const firstEventObj = firstEvent?.data.object ?? {};
+  const rawPayload = firstEvent?.payload ?? {};
+  // Stripe nests object under payload.data.object; Paddle puts entity fields directly under payload.data.
+  const rawData = isPlainRecord(rawPayload["data"]) ? rawPayload["data"] : {};
+  const firstEventObj = isPlainRecord(rawData["object"]) ? rawData["object"] : rawData;
 
   const customerId =
     stringOrUndefined(objects["customerId"]) ??
     (isPlainRecord(objects["customer"]) ? stringOrUndefined(objects["customer"]["id"]) : undefined) ??
+    stringOrUndefined(firstEventObj["customer_id"]) ??
     stringOrUndefined(firstEventObj["customer"]) ??
     (firstEventObj["object"] === "customer" ? stringOrUndefined(firstEventObj["id"]) : undefined);
 
@@ -85,9 +89,17 @@ export function buildRecordingVariableContext(
     (isPlainRecord(objects["subscription"])
       ? stringOrUndefined(objects["subscription"]["id"])
       : undefined) ??
+    stringOrUndefined(firstEventObj["subscription_id"]) ??
     stringOrUndefined(firstEventObj["subscription"]) ??
-    (firstEventObj["object"] === "subscription"
+    (firstEventObj["object"] === "subscription" ||
+    (typeof firstEventObj["id"] === "string" && firstEventObj["id"].startsWith("sub_"))
       ? stringOrUndefined(firstEventObj["id"])
+      : undefined);
+
+  const transactionId =
+    stringOrUndefined(objects["transactionId"]) ??
+    (typeof firstEventObj["id"] === "string" && firstEventObj["id"].startsWith("txn_")
+      ? firstEventObj["id"]
       : undefined);
 
   const invoiceId =
@@ -109,6 +121,7 @@ export function buildRecordingVariableContext(
     expected: recording.metadata.expectedFinalState,
     snapshots: recording.snapshots,
     recording: {
+      provider: recording.provider,
       scenario: recording.scenario,
       objects,
       expectedFinalState: recording.metadata.expectedFinalState,
@@ -123,6 +136,10 @@ export function buildRecordingVariableContext(
   if (subscriptionId) {
     const existing = isPlainRecord(context["subscription"]) ? context["subscription"] : {};
     context["subscription"] = { ...existing, id: subscriptionId };
+  }
+  if (transactionId) {
+    const existing = isPlainRecord(context["transaction"]) ? context["transaction"] : {};
+    context["transaction"] = { ...existing, id: transactionId };
   }
   if (invoiceId) {
     const existing = isPlainRecord(context["invoice"]) ? context["invoice"] : {};
@@ -140,26 +157,36 @@ export function buildRecordingVariableContext(
     context["event"] = {
       id: firstEvent.id,
       type: firstEvent.type,
-      created: firstEvent.created,
+      occurredAt: firstEvent.occurredAt,
     };
   }
 
-  // Convenience aliases for two-subscription dunning recordings.
-  const pastDueCustomerId = stringOrUndefined(objects["pastDueCustomerId"]);
+  // Convenience aliases for two-subscription dunning recordings (Paddle & Stripe).
+  const pastDueCustomerId =
+    stringOrUndefined(objects["customerAId"]) ?? stringOrUndefined(objects["pastDueCustomerId"]);
   if (pastDueCustomerId) {
     context["pastDueCustomer"] = { id: pastDueCustomerId };
+    context["customerA"] = { id: pastDueCustomerId };
   }
-  const canceledCustomerId = stringOrUndefined(objects["canceledCustomerId"]);
+  const canceledCustomerId =
+    stringOrUndefined(objects["customerBId"]) ?? stringOrUndefined(objects["canceledCustomerId"]);
   if (canceledCustomerId) {
     context["canceledCustomer"] = { id: canceledCustomerId };
+    context["customerB"] = { id: canceledCustomerId };
   }
-  const pastDueSubscriptionId = stringOrUndefined(objects["pastDueSubscriptionId"]);
+  const pastDueSubscriptionId =
+    stringOrUndefined(objects["subscriptionAId"]) ??
+    stringOrUndefined(objects["pastDueSubscriptionId"]);
   if (pastDueSubscriptionId) {
     context["pastDueSubscription"] = { id: pastDueSubscriptionId };
+    context["subscriptionA"] = { id: pastDueSubscriptionId };
   }
-  const canceledSubscriptionId = stringOrUndefined(objects["canceledSubscriptionId"]);
+  const canceledSubscriptionId =
+    stringOrUndefined(objects["subscriptionBId"]) ??
+    stringOrUndefined(objects["canceledSubscriptionId"]);
   if (canceledSubscriptionId) {
     context["canceledSubscription"] = { id: canceledSubscriptionId };
+    context["subscriptionB"] = { id: canceledSubscriptionId };
   }
 
   return context;

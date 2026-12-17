@@ -1,31 +1,26 @@
 import type Stripe from "stripe";
 
 /**
- * Single source of truth for the pinned Stripe API version used across
- * Chargeproof's recorder, offline replay mock, and documentation snippets.
+ * @experimental Stripe adapter is not yet verified against a live Stripe sandbox.
+ * Single source of truth for the pinned Stripe API version.
  */
 export const PINNED_STRIPE_API_VERSION: Stripe.LatestApiVersion = "2026-11-18.endive";
 
 /**
- * Default port for Chargeproof's offline Stripe snapshot mock server (Phase 4).
+ * Default port for Chargeproof's offline snapshot mock server (Phase 4).
  * Deliberately avoids 4242 and 12111 used by Stripe's own tooling.
  */
 export const DEFAULT_OFFLINE_MOCK_PORT = 14380;
 
 export interface StripeClientOptionsInput {
-  /** Stripe API key being passed to `new Stripe(apiKey, stripeClientOptions(...))`. */
   apiKey?: string;
-  /** Optional environment override (defaults to `process.env`). */
   env?: NodeJS.ProcessEnv;
 }
 
 /**
- * Returns Stripe SDK host/port/protocol overrides when `CHARGEPROOF_STRIPE_API_URL`
- * is set for offline CI replay, or `{}` when unset (so live/test traffic goes straight
- * to `api.stripe.com`).
- *
- * Refuses to redirect if a live key (`sk_live_` / `rk_live_`) is supplied or
- * `NODE_ENV === "production"`.
+ * @experimental Not yet verified against a live Stripe sandbox.
+ * Returns Stripe SDK host/port/protocol overrides when `CHARGEPROOF_STRIPE_API_URL` is set,
+ * or `{}` when unset. Refuses to redirect with live keys or in production.
  */
 export function stripeClientOptions(
   input: StripeClientOptionsInput = {},

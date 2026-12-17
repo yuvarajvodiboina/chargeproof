@@ -1,6 +1,7 @@
 import { formatFailureReport } from "../assertions/diagnostics.js";
 import type { ScenarioRunResult } from "../assertions/types.js";
 import { getScenarioDefinition } from "../chaos/registry.js";
+import { getProviderAdapter } from "../providers/registry.js";
 
 export interface TerminalReportOptions {
   warnings?: readonly string[];
@@ -53,16 +54,28 @@ export function formatTerminalReport(
 ): string {
   const c = makePalette(shouldUseColor(options.color));
   const def = getScenarioDefinition(result.scenario);
+  const adapter = getProviderAdapter(result.provider);
   const badge = result.passed ? c.green("PASS") : c.red("FAIL");
+  const providerTag =
+    adapter.status === "experimental"
+      ? `${result.provider} [experimental]`
+      : result.provider;
 
   const lines: string[] = [];
   lines.push(
     `${badge} ${c.bold(def.title)} ${c.dim(`(${result.scenario})`)} — ${Math.round(result.durationMs)}ms`,
   );
+  lines.push(`  Provider: ${providerTag}`);
   lines.push(`  Endpoint: ${result.endpoint}`);
   lines.push(
     `  Seed:     ${c.cyan(String(result.seed))} ${c.dim(`(reproduce: chargeproof run ${result.scenario} --seed ${result.seed})`)}`,
   );
+
+  if (result.synthesizedFields.length > 0) {
+    lines.push(
+      `  ${c.dim("Data:")}     Real ${result.provider} event data with synthesized field(s): ${result.synthesizedFields.join(", ")}`,
+    );
+  }
 
   if (options.warnings && options.warnings.length > 0) {
     lines.push("");

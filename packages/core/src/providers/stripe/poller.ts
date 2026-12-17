@@ -1,5 +1,6 @@
-import type { RecordingEvent } from "./schema.js";
-import { formatStripeApiError } from "./stripe-client.js";
+import { EventCaptureTimeoutError } from "../../recording/errors.js";
+import type { RecordingEvent } from "../../recording/schema.js";
+import { formatStripeApiError } from "./client.js";
 
 export type ExpectedEventMatcher = string | readonly string[];
 
@@ -25,22 +26,6 @@ export interface StripeEventsClient {
       limit?: number;
     }): AsyncIterable<StripeEventLike>;
   };
-}
-
-export class EventCaptureTimeoutError extends Error {
-  readonly missingEventTypes: string[];
-  readonly observedEventTypes: string[];
-
-  constructor(missingEventTypes: string[], observedEventTypes: string[], timeoutMs: number) {
-    super(
-      `Timed out after ${timeoutMs}ms waiting for expected Stripe events.\n` +
-        `  Missing:  ${missingEventTypes.join(", ")}\n` +
-        `  Observed: ${observedEventTypes.length > 0 ? observedEventTypes.join(", ") : "(none)"}`,
-    );
-    this.name = "EventCaptureTimeoutError";
-    this.missingEventTypes = missingEventTypes;
-    this.observedEventTypes = observedEventTypes;
-  }
 }
 
 const REFERENCE_ID_PREFIXES = [
@@ -93,14 +78,14 @@ function collectObjectRefs(value: unknown, ids: Set<string>, runIds: Set<string>
   }
 }
 
-function normalizeEvent(event: StripeEventLike): RecordingEvent {
+function normalizeStripeEvent(event: StripeEventLike): RecordingEvent {
   if (event.livemode) {
     throw new Error(
       `Refusing to capture live-mode Stripe event "${event.id}". Chargeproof only records test-mode events.`,
     );
   }
 
-  return {
+  const wirePayload: Record<string, unknown> = {
     id: event.id,
     object: "event",
     type: event.type,
@@ -121,6 +106,13 @@ function normalizeEvent(event: StripeEventLike): RecordingEvent {
           }
         : {}),
     },
+  };
+
+  return {
+    id: event.id,
+    type: event.type,
+    occurredAt: new Date(event.created * 1000).toISOString(),
+    payload: wirePayload,
   };
 }
 
@@ -157,15 +149,9 @@ export interface PollRunEventsInput {
   expectedEventTypes: readonly ExpectedEventMatcher[];
   pollIntervalMs?: number;
   timeoutMs?: number;
-  /** When true, performs one extra settling poll after expected types arrive to catch lagging sibling events. */
   quiescencePass?: boolean;
 }
 
-/**
- * Polls `stripe.events.list` using Stripe SDK auto-pagination, filtering strictly to
- * events belonging to this run's tracked objects or `metadata.chargeproof_run_id`.
- * Retries until all expected event types arrive or timeout elapses.
- */
 export async function pollRunEvents(input: PollRunEventsInput): Promise<RecordingEvent[]> {
   const pollIntervalMs = input.pollIntervalMs ?? 1500;
   const timeoutMs = input.timeoutMs ?? 25_000;
@@ -190,11 +176,8 @@ export async function pollRunEvents(input: PollRunEventsInput): Promise<Recordin
         pageEvents.push(event);
       }
 
-      // Evaluate in chronological order so newly created child IDs (invoices, payment intents, charges)
-      // discovered in earlier events immediately expand `activeIds` for subsequent events.
       pageEvents.sort((a, b) => a.created - b.created || a.id.localeCompare(b.id));
 
-      // Repeat matching locally until fixpoint in case Stripe returns two related events out of order.
       let expanded = true;
       while (expanded) {
         expanded = false;
@@ -217,7 +200,7 @@ export async function pollRunEvents(input: PollRunEventsInput): Promise<Recordin
           }
 
           if (matchesRunTag || matchesTrackedId) {
-            captured.set(event.id, normalizeEvent(event));
+            captured.set(event.id, normalizeStripeEvent(event));
             for (const id of eventIds) {
               if (!activeIds.has(id)) {
                 activeIds.add(id);
@@ -240,13 +223,11 @@ export async function pollRunEvents(input: PollRunEventsInput): Promise<Recordin
       if (!quiescencePass || completedQuiescence || Date.now() >= deadline) {
         break;
       }
-      // Wait one brief interval and re-poll once so lagging sibling events land cleanly.
       completedQuiescence = true;
       await sleep(Math.min(pollIntervalMs, Math.max(0, deadline - Date.now())));
       continue;
     }
 
-    // Reset quiescence flag if new events are still arriving.
     if (captured.size > previousCount) {
       completedQuiescence = false;
     }
@@ -259,6 +240,6 @@ export async function pollRunEvents(input: PollRunEventsInput): Promise<Recordin
   }
 
   return [...captured.values()].sort(
-    (a, b) => a.created - b.created || a.id.localeCompare(b.id),
+    (a, b) => a.occurredAt.localeCompare(b.occurredAt) || a.id.localeCompare(b.id),
   );
 }

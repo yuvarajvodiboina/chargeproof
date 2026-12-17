@@ -1,5 +1,6 @@
 export {
   CHARGEPROOF_VERSION,
+  PROVIDER_NAMES,
   SCENARIO_NAMES,
   type DeliveryAttemptResult,
   type DeliveryExpectation,
@@ -7,13 +8,15 @@ export {
   type DeliveryRunResult,
   type DeliveryStep,
   type DeliveryWave,
+  type ProviderName,
   type ScenarioName,
   type SeededDeliveryPlan,
   type SigningDirective,
 } from "./types.js";
 
+export { mutateJsonBodySingleByte } from "./signing/tamper.js";
+
 export {
-  mutateJsonBodySingleByte,
   prepareSignedDelivery,
   signWebhookPayload,
   type PreparedDelivery,
@@ -23,28 +26,140 @@ export {
 } from "./signing/signer.js";
 
 export {
+  type PreparedProviderDelivery,
+  type ProviderAdapter,
+  type ProviderEventRoles,
+  type ProviderRecordOptions,
+  type ProviderRecordResult,
+  type SignedWebhookHeader,
+} from "./providers/types.js";
+
+export {
+  DEFAULT_PROVIDER,
+  getProviderAdapter,
+  PROVIDER_ADAPTERS,
+} from "./providers/registry.js";
+
+// Primary provider: Paddle Billing
+export {
+  assertSafePaddleKey,
+  buildPaddleSyntheticUnknownEvents,
+  capturePaddleFinalSnapshots,
+  CHARGEPROOF_PADDLE_PREFIX,
+  collectPaddleIdsFromValue,
+  deleteChargeproofNotificationSettings,
+  ensurePaddleNotificationId,
+  formatPaddleApiError,
+  listChargeproofNotificationSettings,
+  PADDLE_DUNNING_CHECKOUT_INSTRUCTIONS,
+  PADDLE_LIVE_KEY_PREFIX,
+  PADDLE_SANDBOX_BASE_URL,
+  PADDLE_SANDBOX_KEY_PREFIX,
+  PADDLE_SDK_TOLERANCE_SECONDS,
+  PADDLE_SIMULATION_SINK_URL,
+  paddleClientOptions,
+  PaddleHttpError,
+  paddleNotificationSettingDescription,
+  paddleProviderAdapter,
+  paddleResourceFromId,
+  PaddleSandboxClient,
+  PINNED_PADDLE_API_VERSION,
+  pollPaddleEvents,
+  preparePaddleDelivery,
+  recordPaddleScenario,
+  signPaddlePayload,
+  synthesizePaddleNotificationId,
+  UnsafePaddleKeyError,
+  type CapturePaddleSnapshotsInput,
+  type CapturePaddleSnapshotsResult,
+  type ChargeproofPaddleSettingSummary,
+  type PaddleApiClient,
+  type PaddleClientOptionsInput,
+  type PaddleExpectedEventMatcher,
+  type PaddleRawEntity,
+  type PaddleRawEvent,
+  type PaddleRawSimulationRunEvent,
+  type PollPaddleEventsInput,
+  type PollPaddleEventsResult,
+  type RecordPaddleScenarioOptions,
+  type SignPaddlePayloadInput,
+} from "./providers/paddle/index.js";
+
+// Experimental provider: Stripe (not yet verified against a live Stripe sandbox)
+export {
+  advanceTestClockAndWait,
+  assertSafeStripeKey,
+  buildStripeSyntheticUnknownEvents,
+  captureFinalSnapshots,
+  CHARGEPROOF_CLOCK_PREFIX,
+  collectStripeIdsFromValue,
+  createTestStripeClient,
+  DEFAULT_MAX_NETWORK_RETRIES,
   DEFAULT_OFFLINE_MOCK_PORT,
+  deleteChargeproofTestClocks,
+  formatStripeApiError,
+  generateRunId,
+  listChargeproofTestClocks,
+  normalizeUnexpandedSnapshot,
   PINNED_STRIPE_API_VERSION,
+  pollRunEvents,
+  prepareStripeDelivery,
+  recordStripeScenario,
+  recordStripeScenario as recordScenario,
+  signStripePayload,
+  stepIdempotencyKey,
   stripeClientOptions,
+  stripeProviderAdapter,
+  testClockName,
+  testEmailForRun,
+  UnsafeStripeKeyError,
+  type AdvanceTestClockInput,
+  type CaptureFinalSnapshotsInput,
+  type CaptureFinalSnapshotsResult,
+  type ChargeproofTestClockSummary,
+  type DeleteTestClocksInput,
+  type DeleteTestClocksResult,
+  type ExpectedEventMatcher,
+  type ListTestClocksInput,
+  type PollRunEventsInput,
+  type RecordStripeScenarioOptions,
+  type StripeCleanupClient,
   type StripeClientOptionsInput,
-} from "./recording/constants.js";
+  type StripeClockClient,
+  type StripeEventLike,
+  type StripeEventsClient,
+  type StripeListedTestClock,
+  type StripeObjectBase,
+  type StripeRecorderClient,
+  type StripeRetrieveResource,
+  type StripeSnapshotClient,
+  type StripeSubscriptionLike,
+  type StripeTestClockObject,
+} from "./providers/stripe/index.js";
+
+export { EventCaptureTimeoutError } from "./recording/errors.js";
+
+export {
+  deriveRecordingFromExisting,
+  findReusableRecording,
+} from "./recording/derive.js";
 
 export {
   DunningAccountBehaviorSchema,
   parseRecording,
-  RecordingEventRequestSchema,
+  ProviderNameSchema,
   RecordingEventSchema,
   RecordingMetadataSchema,
   RecordingSnapshotsSchema,
   RecordingV1Schema,
   ScenarioNameSchema,
-  StripeObjectSnapshotSchema,
+  SnapshotEntrySchema,
   type DunningAccountBehavior,
   type RecordingEvent,
   type RecordingMetadata,
   type RecordingSnapshots,
   type RecordingV1,
-  type StripeObjectSnapshot,
+  type SnapshotEntry,
 } from "./recording/schema.js";
 
 export {
@@ -60,69 +175,6 @@ export {
   resolveRecordingPath,
   saveRecording,
 } from "./recording/store.js";
-
-export {
-  assertSafeStripeKey,
-  UnsafeStripeKeyError,
-} from "./recording/stripe-guard.js";
-
-export {
-  createTestStripeClient,
-  DEFAULT_MAX_NETWORK_RETRIES,
-  formatStripeApiError,
-  generateRunId,
-  stepIdempotencyKey,
-  testEmailForRun,
-} from "./recording/stripe-client.js";
-
-export {
-  advanceTestClockAndWait,
-  type AdvanceTestClockInput,
-  type StripeClockClient,
-  type StripeTestClockObject,
-} from "./recording/clock.js";
-
-export {
-  EventCaptureTimeoutError,
-  pollRunEvents,
-  type ExpectedEventMatcher,
-  type PollRunEventsInput,
-  type StripeEventLike,
-  type StripeEventsClient,
-} from "./recording/poller.js";
-
-export {
-  captureFinalSnapshots,
-  collectStripeIdsFromValue,
-  normalizeUnexpandedSnapshot,
-  type CaptureFinalSnapshotsInput,
-  type CaptureFinalSnapshotsResult,
-  type StripeRetrieveResource,
-  type StripeSnapshotClient,
-} from "./recording/snapshots.js";
-
-export {
-  CHARGEPROOF_CLOCK_PREFIX,
-  deleteChargeproofTestClocks,
-  listChargeproofTestClocks,
-  testClockName,
-  type ChargeproofTestClockSummary,
-  type DeleteTestClocksInput,
-  type DeleteTestClocksResult,
-  type ListTestClocksInput,
-  type StripeCleanupClient,
-  type StripeListedTestClock,
-} from "./recording/cleanup.js";
-
-export {
-  deriveRecordingFromExisting,
-  recordScenario,
-  type RecordScenarioOptions,
-  type RecordScenarioResult,
-  type StripeObjectBase,
-  type StripeRecorderClient,
-  type StripeSubscriptionLike,
-} from "./recording/recorder.js";
 
 export {
   DEFAULT_LATENCY_BUDGET_MS,

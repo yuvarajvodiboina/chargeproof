@@ -1,31 +1,22 @@
 import { z } from "zod";
-import { SCENARIO_NAMES } from "../types.js";
+import { PROVIDER_NAMES, SCENARIO_NAMES } from "../types.js";
 
+export const ProviderNameSchema = z.enum(PROVIDER_NAMES);
 export const ScenarioNameSchema = z.enum(SCENARIO_NAMES);
 
-export const RecordingEventRequestSchema = z
-  .object({
-    id: z.string().nullable(),
-    idempotency_key: z.string().nullable(),
-  })
-  .nullable()
-  .optional();
-
+/**
+ * Provider-neutral event wrapper storing exact provider wire webhook JSON in `payload`.
+ * - Paddle wire payloads contain `{ event_id, event_type, occurred_at, notification_id, data }`.
+ * - Stripe wire payloads contain `{ id, object: "event", type, created, livemode: false, data }`.
+ */
 export const RecordingEventSchema = z.object({
   id: z.string().min(1),
-  object: z.literal("event"),
   type: z.string().min(1),
-  api_version: z.string().nullable().optional(),
-  created: z.number().int().nonnegative(),
-  livemode: z.literal(false),
+  occurredAt: z.string().min(1),
   /** Explicitly marks synthetic unmapped events (unknown-events only; all other scenarios use real events). */
   synthetic: z.boolean().optional(),
-  pending_webhooks: z.number().int().nonnegative().optional(),
-  request: RecordingEventRequestSchema,
-  data: z.object({
-    object: z.record(z.unknown()),
-    previous_attributes: z.record(z.unknown()).optional(),
-  }),
+  /** Exact provider wire webhook JSON sent to the target handler. */
+  payload: z.record(z.unknown()),
 });
 
 export const DunningAccountBehaviorSchema = z.object({
@@ -39,7 +30,11 @@ export const RecordingMetadataSchema = z.object({
   runId: z.string().min(1).optional(),
   cleanedUp: z.boolean().optional(),
   synthetic: z.boolean().optional(),
+  collectionMode: z.enum(["automatic", "manual"]).optional(),
+  /** Explicit list of fields synthesized when sourcing events from polling APIs (e.g. ["notification_id"] from Paddle GET /events). */
+  synthesizedFields: z.array(z.string()).default([]),
   testClockIds: z.array(z.string()).default([]),
+  simulationIds: z.array(z.string()).default([]),
   objects: z.record(z.unknown()).default({}),
   expectedFinalState: z.record(z.unknown()).default({}),
   dunningAccountBehavior: DunningAccountBehaviorSchema.optional(),
@@ -47,35 +42,49 @@ export const RecordingMetadataSchema = z.object({
 });
 
 /**
- * Unexpanded final Stripe object snapshot stored in a single flat map keyed by object ID.
- * Each object retains its Stripe `"object"` discriminator (e.g. "subscription", "price", "invoice").
+ * Unexpanded final provider object snapshot stored in a flat map keyed by object ID.
+ * `data` holds the exact raw provider JSON without injected Chargeproof keys.
  */
-export const StripeObjectSnapshotSchema = z
-  .object({
-    id: z.string().min(1),
-    object: z.string().min(1),
-  })
-  .passthrough();
+export const SnapshotEntrySchema = z.object({
+  resource: z.string().min(1),
+  data: z.record(z.unknown()),
+});
 
 export const RecordingSnapshotsSchema = z
-  .record(z.string().min(1), StripeObjectSnapshotSchema)
+  .record(z.string().min(1), SnapshotEntrySchema)
   .default({});
 
-export const RecordingV1Schema = z.object({
-  schemaVersion: z.literal(1),
-  scenario: ScenarioNameSchema,
-  recordedAt: z.string().datetime(),
-  stripeApiVersion: z.string().min(1),
-  mode: z.literal("test"),
-  metadata: RecordingMetadataSchema,
-  snapshots: RecordingSnapshotsSchema,
-  events: z.array(RecordingEventSchema).min(1),
-});
+export const RecordingV1Schema = z
+  .object({
+    schemaVersion: z.literal(1),
+    provider: ProviderNameSchema,
+    scenario: ScenarioNameSchema,
+    recordedAt: z.string().datetime(),
+    apiVersion: z.string().min(1),
+    mode: z.enum(["sandbox", "test"]),
+    metadata: RecordingMetadataSchema,
+    snapshots: RecordingSnapshotsSchema,
+    events: z.array(RecordingEventSchema).min(1),
+  })
+  .superRefine((recording, ctx) => {
+    if (recording.provider === "stripe") {
+      for (let i = 0; i < recording.events.length; i++) {
+        const event = recording.events[i]!;
+        if (event.payload["livemode"] === true) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["events", i, "payload", "livemode"],
+            message: "Refusing Stripe event with livemode: true in a test-mode recording.",
+          });
+        }
+      }
+    }
+  });
 
 export type RecordingEvent = z.infer<typeof RecordingEventSchema>;
 export type DunningAccountBehavior = z.infer<typeof DunningAccountBehaviorSchema>;
 export type RecordingMetadata = z.infer<typeof RecordingMetadataSchema>;
-export type StripeObjectSnapshot = z.infer<typeof StripeObjectSnapshotSchema>;
+export type SnapshotEntry = z.infer<typeof SnapshotEntrySchema>;
 export type RecordingSnapshots = z.infer<typeof RecordingSnapshotsSchema>;
 export type RecordingV1 = z.infer<typeof RecordingV1Schema>;
 

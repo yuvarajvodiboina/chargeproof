@@ -17,10 +17,12 @@ import type { ChaosTransformOptions } from "../chaos/types.js";
 import type { ResolvedDatabaseConnection } from "../config/loader.js";
 import type { AssertionConfig, ResetConfig } from "../config/schema.js";
 import { executeDeliveryPlan } from "../delivery/engine.js";
+import { DEFAULT_PROVIDER } from "../providers/registry.js";
 import type { RecordingV1 } from "../recording/schema.js";
-import type { ScenarioName } from "../types.js";
+import type { ProviderName, ScenarioName } from "../types.js";
 
 export interface RunScenarioOptions {
+  provider?: ProviderName;
   scenario: ScenarioName;
   endpoint: string;
   webhookSecret: string;
@@ -62,6 +64,7 @@ async function defaultCreateReadOnlyAdapter(
 export async function runScenario(
   options: RunScenarioOptions,
 ): Promise<ScenarioRunResult> {
+  const provider = options.provider ?? options.recording?.provider ?? DEFAULT_PROVIDER;
   const seed = normalizeSeed(options.seed ?? options.transformOptions?.seed);
   const startedAt = new Date().toISOString();
   const perfStart = performance.now();
@@ -75,6 +78,7 @@ export async function runScenario(
 
   const plan = buildDeliveryPlan(options.scenario, options.recording, {
     ...options.transformOptions,
+    provider,
     seed,
   });
 
@@ -106,6 +110,7 @@ export async function runScenario(
             : `Network/timeout error: ${attempt.error ?? "unknown"}`,
         reason,
         suggestedFix: suggestDeliveryFix({
+          provider,
           scenario: options.scenario,
           status: attempt.status,
           reason,
@@ -124,6 +129,7 @@ export async function runScenario(
 
     try {
       assertionResults = await evaluateAssertions({
+        provider,
         scenario: options.scenario,
         seed,
         assertions: options.assertions,
@@ -147,9 +153,11 @@ export async function runScenario(
   const durationMs = Number((performance.now() - perfStart).toFixed(2));
 
   return {
+    provider,
     scenario: options.scenario,
     seed,
     endpoint: options.endpoint,
+    synthesizedFields: options.recording?.metadata.synthesizedFields ?? [],
     startedAt,
     finishedAt,
     durationMs,

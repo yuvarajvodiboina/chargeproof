@@ -1,4 +1,4 @@
-import { prepareSignedDelivery } from "../signing/signer.js";
+import { DEFAULT_PROVIDER, getProviderAdapter } from "../providers/registry.js";
 import {
   CHARGEPROOF_VERSION,
   type DeliveryAttemptResult,
@@ -103,6 +103,7 @@ interface PreparedStepDispatch {
   step: DeliveryStep;
   waveId: string;
   bodyToSend: string;
+  signatureHeaderName: string;
   signatureHeader: string;
 }
 
@@ -111,6 +112,7 @@ async function dispatchStep(
   context: {
     endpoint: string;
     scenario: DeliveryPlan["scenario"];
+    provider: NonNullable<DeliveryPlan["provider"]>;
     latencyBudgetMs: number;
     requestTimeoutMs: number;
     maxResponseBodyChars: number;
@@ -118,12 +120,13 @@ async function dispatchStep(
     userAgent: string;
   },
 ): Promise<DeliveryAttemptResult> {
-  const { step, waveId, bodyToSend, signatureHeader } = dispatch;
+  const { step, waveId, bodyToSend, signatureHeaderName, signatureHeader } = dispatch;
   const bodyByteLength = Buffer.byteLength(bodyToSend, "utf8");
   const headers: Record<string, string> = {
     "content-type": "application/json",
-    "stripe-signature": signatureHeader,
+    [signatureHeaderName.toLowerCase()]: signatureHeader,
     "user-agent": context.userAgent,
+    "x-chargeproof-provider": context.provider,
     "x-chargeproof-scenario": context.scenario,
     "x-chargeproof-step": step.stepId,
     ...(step.headers ?? {}),
@@ -174,6 +177,7 @@ async function dispatchStep(
     latencyMs,
     status,
     responseBody,
+    signatureHeaderName,
     signatureHeader,
     bodyByteLength,
     passedExpectations: failureReasons.length === 0,
@@ -183,8 +187,10 @@ async function dispatchStep(
 }
 
 /**
- * Executes a DeliveryPlan against a target HTTP webhook endpoint.
- * Parallel waves dispatch all requests concurrently via Promise.all.
+ * Executes a provider-neutral DeliveryPlan against a target HTTP webhook endpoint,
+ * delegating signature header formatting to the plan's ProviderAdapter.
+ * Parallel waves dispatch concurrently via Promise.all; sequential waves sign each
+ * request immediately before sending (critical for Paddle's 5-second tolerance).
  */
 export async function executeDeliveryPlan(
   options: DeliverOptions,
@@ -194,6 +200,9 @@ export async function executeDeliveryPlan(
   if (!options.secret || options.secret.trim().length === 0) {
     throw new Error("Webhook signing secret must be a non-empty string.");
   }
+
+  const provider = options.plan.provider ?? DEFAULT_PROVIDER;
+  const adapter = getProviderAdapter(provider);
 
   const latencyBudgetMs = options.latencyBudgetMs ?? DEFAULT_LATENCY_BUDGET_MS;
   const requestTimeoutMs =
@@ -210,6 +219,7 @@ export async function executeDeliveryPlan(
   const dispatchContext = {
     endpoint: options.endpoint,
     scenario: options.plan.scenario,
+    provider,
     latencyBudgetMs,
     requestTimeoutMs,
     maxResponseBodyChars,
@@ -223,10 +233,9 @@ export async function executeDeliveryPlan(
     }
 
     if (wave.mode === "parallel") {
-      // Prepare signatures up front so all HTTP requests launch simultaneously.
       const nowSeconds = nowSecondsFn();
       const prepared: PreparedStepDispatch[] = wave.steps.map((step) => {
-        const signed = prepareSignedDelivery({
+        const signed = adapter.prepareDelivery({
           rawBody: step.rawBody,
           secret: options.secret,
           signing: step.signing,
@@ -236,7 +245,8 @@ export async function executeDeliveryPlan(
           step,
           waveId: wave.waveId,
           bodyToSend: signed.bodyToSend,
-          signatureHeader: signed.signatureHeader,
+          signatureHeaderName: signed.headerName,
+          signatureHeader: signed.headerValue,
         };
       });
 
@@ -250,8 +260,8 @@ export async function executeDeliveryPlan(
           await sleep(step.delayBeforeMs);
         }
         // Sign each sequential request immediately before dispatch so long sequences
-        // (e.g. Dunning) never drift toward Stripe's 300s timestamp tolerance.
-        const signed = prepareSignedDelivery({
+        // stay within Paddle's 5s and Stripe's 300s signature tolerances.
+        const signed = adapter.prepareDelivery({
           rawBody: step.rawBody,
           secret: options.secret,
           signing: step.signing,
@@ -262,7 +272,8 @@ export async function executeDeliveryPlan(
             step,
             waveId: wave.waveId,
             bodyToSend: signed.bodyToSend,
-            signatureHeader: signed.signatureHeader,
+            signatureHeaderName: signed.headerName,
+            signatureHeader: signed.headerValue,
           },
           dispatchContext,
         );
@@ -275,6 +286,7 @@ export async function executeDeliveryPlan(
   const finishedAt = new Date().toISOString();
 
   return {
+    provider,
     endpoint: options.endpoint,
     scenario: options.plan.scenario,
     ...(options.plan.seed !== undefined ? { seed: options.plan.seed } : {}),

@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import Stripe from "stripe";
 import { PINNED_STRIPE_API_VERSION } from "./constants.js";
-import { assertSafeStripeKey } from "./stripe-guard.js";
+import { assertSafeStripeKey } from "./guard.js";
 
 export const DEFAULT_MAX_NETWORK_RETRIES = 3;
 
@@ -22,8 +22,7 @@ export function stepIdempotencyKey(runId: string, step: string): string {
 }
 
 /**
- * Instantiates a Stripe SDK client pinned to `PINNED_STRIPE_API_VERSION` with
- * network retries enabled, after strictly enforcing test-mode key safety.
+ * @experimental Stripe adapter is not yet verified against a live Stripe sandbox.
  */
 export function createTestStripeClient(apiKey: string): Stripe {
   const safeKey = assertSafeStripeKey(apiKey);
@@ -39,13 +38,8 @@ interface StripeErrorShape {
   code?: string;
   statusCode?: number;
   message?: string;
-  param?: string;
-  requestId?: string;
 }
 
-/**
- * Translates Stripe SDK / API errors into concise, actionable explanations without stack traces.
- */
 export function formatStripeApiError(error: unknown): string {
   if (!error || typeof error !== "object") {
     return String(error);

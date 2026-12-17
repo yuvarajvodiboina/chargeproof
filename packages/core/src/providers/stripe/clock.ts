@@ -1,4 +1,4 @@
-import { formatStripeApiError } from "./stripe-client.js";
+import { formatStripeApiError } from "./client.js";
 
 export interface StripeTestClockObject {
   id: string;
@@ -32,17 +32,12 @@ export interface AdvanceTestClockInput {
 
 const DEFAULT_CLOCK_POLL_INTERVAL_MS = 1000;
 const DEFAULT_CLOCK_TIMEOUT_MS = 90_000;
-// Stripe caps advancing a test clock to at most 2 billing intervals (for monthly, ~58 days safely).
 const MAX_SINGLE_ADVANCE_SECONDS = 55 * 86_400;
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/**
- * Advances a Stripe Test Clock and polls `testClocks.retrieve` until `status === "ready"`.
- * Never returns while the clock is still advancing, so callers don't read incomplete events.
- */
 export async function advanceTestClockAndWait(
   input: AdvanceTestClockInput,
 ): Promise<StripeTestClockObject> {

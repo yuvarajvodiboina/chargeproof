@@ -1,3 +1,6 @@
+/**
+ * @experimental Stripe adapter is not yet verified against a live Stripe sandbox.
+ */
 export class UnsafeStripeKeyError extends Error {
   constructor(message: string) {
     super(message);
@@ -17,11 +20,6 @@ function redactKeyPrefix(raw: string): string {
   return `${trimmed.slice(0, 6)}***`;
 }
 
-/**
- * Enforces that Chargeproof ONLY ever talks to Stripe with a test-mode secret
- * (`sk_test_...`) or test-mode restricted key (`rk_test_...`).
- * Runs before constructing any Stripe client or issuing any API call.
- */
 export function assertSafeStripeKey(apiKey: string | undefined): string {
   if (!apiKey || apiKey.trim().length === 0) {
     throw new UnsafeStripeKeyError(

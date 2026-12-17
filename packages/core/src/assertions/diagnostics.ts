@@ -1,6 +1,27 @@
 import type { AssertionExpect } from "../config/schema.js";
-import type { ScenarioName } from "../types.js";
+import type { ProviderName, ScenarioName } from "../types.js";
 import type { ScenarioFailureDetail } from "./types.js";
+
+function providerTips(provider: ProviderName) {
+  if (provider === "stripe") {
+    return {
+      name: "Stripe",
+      signatureHeader: "Stripe-Signature",
+      verifyCall: "stripe.webhooks.constructEvent()",
+      refetchCall: "stripe.subscriptions.retrieve(id) or stripe.subscriptions.list({ customer, status: 'all' })",
+      toleranceWindow: "300-second",
+      terminalState: "canceled/unpaid",
+    };
+  }
+  return {
+    name: "Paddle",
+    signatureHeader: "Paddle-Signature",
+    verifyCall: "await paddle.webhooks.unmarshal()",
+    refetchCall: "paddle.subscriptions.get(id) or paddle.subscriptions.list({ customerId: [customerId] })",
+    toleranceWindow: "5-second",
+    terminalState: "canceled",
+  };
+}
 
 function extractSingleNumericValue(
   value: AssertionExpect | Record<string, unknown>[] | null,
@@ -27,6 +48,7 @@ function extractSingleNumericValue(
 }
 
 export function suggestAssertionFix(input: {
+  provider?: ProviderName;
   scenario: ScenarioName;
   expected: AssertionExpect;
   actual: Record<string, unknown>[] | null;
@@ -36,6 +58,7 @@ export function suggestAssertionFix(input: {
     return input.customFixHint;
   }
 
+  const tips = providerTips(input.provider ?? "paddle");
   const expectedNum = extractSingleNumericValue(input.expected);
   const actualNum = extractSingleNumericValue(input.actual);
 
@@ -44,26 +67,27 @@ export function suggestAssertionFix(input: {
       if (expectedNum !== null && actualNum !== null && actualNum > expectedNum) {
         return `${actualNum} rows/effects found for ${expectedNum} expected event. Add a processed_events table with a UNIQUE constraint on event_id and wrap credit/state mutations in a single DB transaction (INSERT ... ON CONFLICT DO NOTHING).`;
       }
-      return "Duplicate deliveries produced an unexpected DB state. Store event.id in a processed_events table with a UNIQUE constraint inside the same transaction as your business write, and return HTTP 200 on duplicate deliveries.";
+      return "Duplicate deliveries produced an unexpected DB state. Store event_id in a processed_events table with a UNIQUE constraint inside the same transaction as your business write, and return HTTP 200 on duplicate deliveries.";
 
     case "out-of-order":
-      return "Final DB state does not match Stripe's canonical state. Re-fetch the latest object via stripe.subscriptions.retrieve(id) instead of trusting webhook payload order, and use UPSERT guarded by monotonic event timestamps.";
+      return `Final DB state does not match ${tips.name}'s canonical state. Re-fetch the latest object via ${tips.refetchCall} instead of trusting webhook payload order, and use UPSERT guarded by monotonic event timestamps.`;
 
     case "dunning":
-      return "Subscription access/status did not match the expected dunning stage. Keep access active while status is past_due (grace period) and revoke access only once Stripe moves the subscription to its terminal canceled/unpaid state.";
+      return `Subscription access/status did not match the expected dunning stage. Keep access active while status is past_due (grace period) and revoke access only once ${tips.name} moves the subscription to its terminal ${tips.terminalState} state.`;
 
     case "tampered-signature":
-      return "Database was mutated despite a tampered Stripe-Signature payload. Read the exact raw body via await request.text() and verify it with stripe.webhooks.constructEvent() before parsing JSON or writing to the database.";
+      return `Database was mutated despite a tampered ${tips.signatureHeader} payload. Read the exact raw body via await request.text() and verify it with ${tips.verifyCall} before parsing JSON or writing to the database.`;
 
     case "replay-attack":
-      return "Database was mutated despite a >5-minute-old webhook timestamp. Verify signatures with stripe.webhooks.constructEvent() using Stripe's default 300-second tolerance window.";
+      return `Database was mutated despite a stale webhook timestamp. Verify signatures with ${tips.verifyCall} using ${tips.name}'s default ${tips.toleranceWindow} tolerance window.`;
 
     case "unknown-events":
-      return "An unmapped Stripe event type caused an unexpected DB mutation. Ignore unknown event types in a default branch and return HTTP 200 without modifying database state.";
+      return `An unmapped ${tips.name} event type caused an unexpected DB mutation. Ignore unknown event types in a default branch and return HTTP 200 without modifying database state.`;
   }
 }
 
 export function suggestDeliveryFix(input: {
+  provider?: ProviderName;
   scenario: ScenarioName;
   status: number | null;
   reason: string;
@@ -76,18 +100,20 @@ export function suggestDeliveryFix(input: {
     return "Webhook handler exceeded the latency budget. Return HTTP 200 quickly and offload slow downstream work (emails, analytics, external APIs) to a background job or Next.js after().";
   }
 
+  const tips = providerTips(input.provider ?? "paddle");
+
   switch (input.scenario) {
     case "tampered-signature":
-      return `Handler returned HTTP ${input.status} for a tampered body (expected 400/401). Verify Stripe-Signature against the raw request body (await request.text()) using stripe.webhooks.constructEvent() and return 400 on verification errors.`;
+      return `Handler returned HTTP ${input.status} for a tampered body (expected 400/401). Verify ${tips.signatureHeader} against the raw request body (await request.text()) using ${tips.verifyCall} and return 400 on verification errors.`;
 
     case "replay-attack":
-      return `Handler returned HTTP ${input.status} for a stale signature (>5m old, expected 400/401). Use stripe.webhooks.constructEvent() with the default 300s timestamp tolerance and return 400 when rejected.`;
+      return `Handler returned HTTP ${input.status} for a stale signature (expected 400/401). Use ${tips.verifyCall} with ${tips.name}'s default ${tips.toleranceWindow} timestamp tolerance and return 400 when rejected.`;
 
     case "unknown-events":
       return `Handler returned HTTP ${input.status} on an unmapped event type (expected 2xx). Add a default branch in your event switch that returns NextResponse.json({ received: true }, { status: 200 }).`;
 
     case "duplicate-storm":
-      return `Handler returned HTTP ${input.status} during concurrent duplicate delivery (expected 2xx). Catch unique constraint conflicts on processed_events(event_id) and return HTTP 200 so Stripe stops retrying.`;
+      return `Handler returned HTTP ${input.status} during concurrent duplicate delivery (expected 2xx). Catch unique constraint conflicts on processed_events(event_id) and return HTTP 200 so ${tips.name} stops retrying.`;
 
     case "out-of-order":
     case "dunning":

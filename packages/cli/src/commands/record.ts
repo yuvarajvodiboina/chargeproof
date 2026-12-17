@@ -2,11 +2,13 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import * as p from "@clack/prompts";
 import {
+  DEFAULT_PROVIDER,
+  getProviderAdapter,
   getScenarioDefinition,
   loadConfig,
-  PINNED_STRIPE_API_VERSION,
-  recordScenario,
+  PROVIDER_NAMES,
   SCENARIO_NAMES,
+  type ProviderName,
   type ScenarioName,
 } from "@chargeproof/core";
 import { loadLocalEnv } from "../env.js";
@@ -15,18 +17,31 @@ function isScenarioName(value: string): value is ScenarioName {
   return (SCENARIO_NAMES as readonly string[]).includes(value);
 }
 
+function isProviderName(value: string): value is ProviderName {
+  return (PROVIDER_NAMES as readonly string[]).includes(value);
+}
+
 function isInteractive(): boolean {
   return Boolean(process.stdout.isTTY && process.stdin.isTTY && process.env["CI"] !== "true");
 }
 
-function resolveStripeTestKey(keyEnvOverride?: string): { key: string | undefined; envName: string } {
+function resolveProviderApiKey(
+  provider: ProviderName,
+  keyEnvOverride?: string,
+): { key: string | undefined; envName: string } {
   if (keyEnvOverride) {
     return { key: process.env[keyEnvOverride], envName: keyEnvOverride };
   }
-  if (process.env["STRIPE_TEST_KEY"]) {
-    return { key: process.env["STRIPE_TEST_KEY"], envName: "STRIPE_TEST_KEY" };
+  const adapter = getProviderAdapter(provider);
+  for (const envName of adapter.apiKeyEnvDefaults) {
+    if (process.env[envName]) {
+      return { key: process.env[envName], envName };
+    }
   }
-  return { key: process.env["STRIPE_SECRET_KEY"], envName: "STRIPE_SECRET_KEY" };
+  return {
+    key: undefined,
+    envName: adapter.apiKeyEnvDefaults[0] ?? "PADDLE_SANDBOX_API_KEY",
+  };
 }
 
 export async function runRecordCommand(argv: string[]): Promise<number> {
@@ -35,10 +50,14 @@ export async function runRecordCommand(argv: string[]): Promise<number> {
   const { values, positionals } = parseArgs({
     args: argv,
     options: {
+      provider: { type: "string", short: "p" },
       config: { type: "string", short: "c" },
       out: { type: "string", short: "o" },
       from: { type: "string" },
       seed: { type: "string", short: "s" },
+      subscription: { type: "string" },
+      "subscription-a": { type: "string" },
+      "subscription-b": { type: "string" },
       cleanup: { type: "boolean", default: false },
       "key-env": { type: "string" },
       help: { type: "boolean", short: "h", default: false },
@@ -51,13 +70,18 @@ export async function runRecordCommand(argv: string[]): Promise<number> {
     process.stdout.write(
       `Usage: chargeproof record <scenario> [options]\n\n` +
         `Scenarios:\n  ${SCENARIO_NAMES.join(", ")}\n\n` +
+        `Providers:\n  paddle (default, primary), stripe (experimental)\n\n` +
         `Options:\n` +
-        `  -c, --config <path>    Path to .chargeproof.json (optional)\n` +
-        `  -o, --out <dir>        Output directory for recordings (default: .chargeproof/recordings)\n` +
-        `  --from <scenario>      Derive tampered-signature / replay-attack from an existing recording\n` +
-        `  -s, --seed <seed>      Seed for synthetic unknown-events generation\n` +
-        `  --cleanup              Delete created Stripe test clocks/customers after capturing snapshots (also on failure/SIGINT)\n` +
-        `  --key-env <ENV_VAR>    Environment variable containing sk_test_ / rk_test_ key\n`,
+        `  -p, --provider <name>        Provider adapter: paddle | stripe (default: from config or paddle)\n` +
+        `  -c, --config <path>          Path to .chargeproof.json (optional)\n` +
+        `  -o, --out <dir>              Output directory for recordings (default: .chargeproof/recordings)\n` +
+        `  --from <scenario>            Derive tampered-signature / replay-attack from an existing recording\n` +
+        `  --subscription <sub_id>      Existing Paddle subscription ID (optional for duplicate-storm)\n` +
+        `  --subscription-a <sub_id>    Active automatic Paddle subscription A for dunning (reusable)\n` +
+        `  --subscription-b <sub_id>    Active automatic Paddle subscription B for dunning (canceled for real)\n` +
+        `  -s, --seed <seed>            Seed for synthetic unknown-events generation\n` +
+        `  --cleanup                    Clean up temporary sandbox objects after capturing snapshots\n` +
+        `  --key-env <ENV_VAR>          Environment variable containing sandbox/test API key\n`,
     );
     return 0;
   }
@@ -73,7 +97,7 @@ export async function runRecordCommand(argv: string[]): Promise<number> {
       return 1;
     }
 
-    p.intro("Chargeproof Record (Stripe Test Mode)");
+    p.intro("Chargeproof Record");
     const picked = await p.select({
       message: "Choose a chaos scenario to record:",
       options: SCENARIO_NAMES.map((name) => {
@@ -97,38 +121,57 @@ export async function runRecordCommand(argv: string[]): Promise<number> {
   }
 
   let recordingsDir = path.resolve(values.out ?? ".chargeproof/recordings");
-  if (!values.out && values.config) {
+  let configProvider: ProviderName | undefined;
+
+  if (values.config) {
     const loaded = loadConfig(values.config);
-    recordingsDir = loaded.config.recordingsDir;
-  } else if (!values.out) {
+    configProvider = loaded.config.provider;
+    if (!values.out) recordingsDir = loaded.config.recordingsDir;
+  } else {
     try {
       const loaded = loadConfig();
-      recordingsDir = loaded.config.recordingsDir;
+      configProvider = loaded.config.provider;
+      if (!values.out) recordingsDir = loaded.config.recordingsDir;
     } catch {
-      // No .chargeproof.json yet; fall back to default .chargeproof/recordings.
+      // No .chargeproof.json yet; fall back to defaults.
     }
   }
 
-  const { key, envName } = resolveStripeTestKey(values["key-env"]);
+  const providerArg = values.provider ?? configProvider ?? DEFAULT_PROVIDER;
+  if (!isProviderName(providerArg)) {
+    process.stderr.write(
+      `Error: unknown provider "${providerArg}". Valid providers: ${PROVIDER_NAMES.join(", ")}\n`,
+    );
+    return 1;
+  }
+
+  const adapter = getProviderAdapter(providerArg);
+  const { key, envName } = resolveProviderApiKey(providerArg, values["key-env"]);
   const interactive = isInteractive();
   const spinner = interactive ? p.spinner() : null;
 
+  const providerLabel =
+    adapter.status === "experimental" ? `${adapter.name} [experimental]` : adapter.name;
+
   if (interactive) {
     spinner?.start(
-      `Recording "${scenarioArg}" (Stripe API ${PINNED_STRIPE_API_VERSION}, key env ${envName})...`,
+      `Recording "${scenarioArg}" via ${providerLabel} (API v${adapter.pinnedApiVersion}, key env ${envName})...`,
     );
   } else {
     process.stdout.write(
-      `Recording "${scenarioArg}" (Stripe API ${PINNED_STRIPE_API_VERSION})...\n`,
+      `Recording "${scenarioArg}" via ${providerLabel} (API v${adapter.pinnedApiVersion})...\n`,
     );
   }
 
   try {
-    const result = await recordScenario({
+    const result = await adapter.recordScenario({
       scenario: scenarioArg,
-      stripeKey: key,
+      apiKey: key,
       recordingsDir,
       sourceScenario: values.from,
+      subscriptionId: values.subscription,
+      subscriptionAId: values["subscription-a"],
+      subscriptionBId: values["subscription-b"],
       seed: values.seed,
       cleanup: values.cleanup,
       onProgress: (msg) => {
@@ -146,15 +189,26 @@ export async function runRecordCommand(argv: string[]): Promise<number> {
     const summaryLines = [
       "",
       `Saved recording: ${result.filePath ?? "(in-memory)"}`,
-      `  Run ID:           ${result.runId}`,
-      `  Stripe API:       ${result.recording.stripeApiVersion}`,
-      `  Events captured:  ${result.recording.events.length}${result.recording.metadata.synthetic ? " [synthetic]" : ""}`,
-      `  Object snapshots: ${snapshotCount} (unexpanded, keyed by object ID)`,
+      `  Provider:           ${providerLabel}`,
+      `  Run ID:             ${result.runId}`,
+      `  API Version:        ${result.recording.apiVersion}`,
+      `  Events captured:    ${result.recording.events.length}${result.recording.metadata.synthetic ? " [synthetic]" : ""}`,
+      `  Object snapshots:   ${snapshotCount} (unexpanded, keyed by object ID)`,
     ];
+
+    if (result.recording.metadata.collectionMode) {
+      summaryLines.push(`  Collection mode:    ${result.recording.metadata.collectionMode}`);
+    }
+
+    if (result.recording.metadata.synthesizedFields.length > 0) {
+      summaryLines.push(
+        `  Synthesized fields: ${result.recording.metadata.synthesizedFields.join(", ")} (real event data with synthesized notification_id)`,
+      );
+    }
 
     if (result.derivedFrom) {
       summaryLines.push(
-        `  Derived from:     ${result.derivedFrom} (0 new Stripe API objects created)`,
+        `  Derived from:       ${result.derivedFrom} (0 new provider API objects created)`,
       );
     }
 
@@ -162,8 +216,8 @@ export async function runRecordCommand(argv: string[]): Promise<number> {
 
     if (result.cleanedUp) {
       process.stdout.write(
-        `\nCleanup completed: Stripe test clock(s) and customer objects created for run ${result.runId} were deleted.\n` +
-          `Note: cleaned-up objects can no longer be re-fetched live from api.stripe.com, which is why Chargeproof stored final object snapshots in the recording for offline CI replay.\n`,
+        `\nCleanup completed for run ${result.runId}.\n` +
+          `Note: cleaned-up objects can no longer be re-fetched live, which is why Chargeproof stored final object snapshots in the recording for offline CI replay.\n`,
       );
     }
 

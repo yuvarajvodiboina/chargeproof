@@ -81,13 +81,16 @@ afterEach(async () => {
 function makeDuplicateStormRecording(): RecordingV1 {
   return {
     schemaVersion: 1,
+    provider: "stripe",
     scenario: "duplicate-storm",
     recordedAt: "2026-12-16T18:00:00.000Z",
-    stripeApiVersion: "2025-02-24.acacia",
+    apiVersion: "2026-11-18.endive",
     mode: "test",
     metadata: {
       recorderVersion: "0.1.0",
+      synthesizedFields: [],
       testClockIds: [],
+      simulationIds: [],
       objects: {
         customerId: "cus_StormTest01",
         subscriptionId: "sub_StormTest01",
@@ -98,16 +101,21 @@ function makeDuplicateStormRecording(): RecordingV1 {
     events: [
       {
         id: "evt_StormInvoicePaid01",
-        object: "event",
         type: "invoice.paid",
-        created: 1_765_908_000,
-        livemode: false,
-        data: {
-          object: {
-            id: "in_Storm01",
-            customer: "cus_StormTest01",
-            subscription: "sub_StormTest01",
-            amount_paid: 2000,
+        occurredAt: "2026-12-16T18:00:00.000Z",
+        payload: {
+          id: "evt_StormInvoicePaid01",
+          object: "event",
+          type: "invoice.paid",
+          created: 1_765_908_000,
+          livemode: false,
+          data: {
+            object: {
+              id: "in_Storm01",
+              customer: "cus_StormTest01",
+              subscription: "sub_StormTest01",
+              amount_paid: 2000,
+            },
           },
         },
       },

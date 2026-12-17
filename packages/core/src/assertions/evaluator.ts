@@ -1,5 +1,5 @@
 import type { AssertionConfig, AssertionExpect } from "../config/schema.js";
-import type { ScenarioName } from "../types.js";
+import type { ProviderName, ScenarioName } from "../types.js";
 import { suggestAssertionFix } from "./diagnostics.js";
 import { compileParameterizedQuery, resolveExpectValue } from "./params.js";
 import type { AssertionResult, ReadOnlyDbAdapter } from "./types.js";
@@ -93,6 +93,7 @@ export function matchesExpectation(
 }
 
 export interface EvaluateAssertionOptions {
+  provider?: ProviderName;
   scenario: ScenarioName;
   seed: number;
   assertion: AssertionConfig;
@@ -165,6 +166,7 @@ export async function evaluateAssertion(
               elapsedMs,
               reason,
               suggestedFix: suggestAssertionFix({
+                provider: options.provider,
                 scenario,
                 expected: resolvedExpect,
                 actual: lastRows,
@@ -200,6 +202,7 @@ export async function evaluateAssertion(
             elapsedMs,
             reason,
             suggestedFix: suggestAssertionFix({
+              provider: options.provider,
               scenario,
               expected: resolvedExpect,
               actual: null,
@@ -286,6 +289,7 @@ export async function evaluateAssertion(
           elapsedMs,
           reason: `${lastReason} (timed out after ${settleTimeoutMs}ms)`,
           suggestedFix: suggestAssertionFix({
+            provider: options.provider,
             scenario,
             expected: resolvedExpect,
             actual: lastRows,
@@ -300,6 +304,7 @@ export async function evaluateAssertion(
 }
 
 export async function evaluateAssertions(input: {
+  provider?: ProviderName;
   scenario: ScenarioName;
   seed: number;
   assertions: readonly AssertionConfig[];
@@ -311,6 +316,7 @@ export async function evaluateAssertions(input: {
   const results: AssertionResult[] = [];
   for (const assertion of input.assertions) {
     const result = await evaluateAssertion({
+      provider: input.provider,
       scenario: input.scenario,
       seed: input.seed,
       assertion,

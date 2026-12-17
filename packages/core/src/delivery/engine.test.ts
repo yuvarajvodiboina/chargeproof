@@ -104,6 +104,7 @@ describe("executeDeliveryPlan", () => {
 
     const rawBody = makeEventRawBody("evt_parallel_storm_1");
     const plan: DeliveryPlan = {
+      provider: "stripe",
       scenario: "duplicate-storm",
       waves: [
         {
@@ -159,6 +160,7 @@ describe("executeDeliveryPlan", () => {
     });
 
     const plan: DeliveryPlan = {
+      provider: "stripe",
       scenario: "tampered-signature",
       waves: [
         {
@@ -225,6 +227,7 @@ describe("executeDeliveryPlan", () => {
     });
 
     const plan: DeliveryPlan = {
+      provider: "stripe",
       scenario: "out-of-order",
       waves: [
         {
@@ -284,6 +287,7 @@ describe("executeDeliveryPlan", () => {
     });
 
     const plan: DeliveryPlan = {
+      provider: "stripe",
       scenario: "dunning",
       waves: [
         {
@@ -351,6 +355,7 @@ describe("executeDeliveryPlan", () => {
     });
 
     const plan: DeliveryPlan = {
+      provider: "stripe",
       scenario: "unknown-events",
       waves: [
         {
@@ -408,6 +413,7 @@ describe("executeDeliveryPlan", () => {
     await new Promise<void>((resolve) => tempServer.close(() => resolve()));
 
     const plan: DeliveryPlan = {
+      provider: "stripe",
       scenario: "unknown-events",
       waves: [
         {

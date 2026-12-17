@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { PINNED_STRIPE_API_VERSION, stripeClientOptions } from "./constants.js";
-import { assertSafeStripeKey, UnsafeStripeKeyError } from "./stripe-guard.js";
+import { assertSafeStripeKey, UnsafeStripeKeyError } from "./guard.js";
 
-describe("assertSafeStripeKey", () => {
+describe("assertSafeStripeKey (experimental Stripe adapter)", () => {
   it("accepts sk_test_ and rk_test_ keys", () => {
     expect(assertSafeStripeKey("sk_test_51ValidTestKey123")).toBe("sk_test_51ValidTestKey123");
     expect(assertSafeStripeKey("  rk_test_51RestrictedTestKey456  ")).toBe(

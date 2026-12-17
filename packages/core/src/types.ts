@@ -1,5 +1,8 @@
 export const CHARGEPROOF_VERSION = "0.1.0" as const;
 
+export const PROVIDER_NAMES = ["paddle", "stripe"] as const;
+export type ProviderName = (typeof PROVIDER_NAMES)[number];
+
 export const SCENARIO_NAMES = [
   "duplicate-storm",
   "out-of-order",
@@ -54,12 +57,14 @@ export interface DeliveryWave {
 }
 
 export interface DeliveryPlan {
+  provider?: ProviderName;
   scenario: ScenarioName;
   seed?: number;
   waves: DeliveryWave[];
 }
 
 export interface SeededDeliveryPlan extends DeliveryPlan {
+  provider: ProviderName;
   seed: number;
 }
 
@@ -75,6 +80,7 @@ export interface DeliveryAttemptResult {
   latencyMs: number;
   status: number | null;
   responseBody: string;
+  signatureHeaderName: string;
   signatureHeader: string;
   bodyByteLength: number;
   passedExpectations: boolean;
@@ -83,6 +89,7 @@ export interface DeliveryAttemptResult {
 }
 
 export interface DeliveryRunResult {
+  provider: ProviderName;
   endpoint: string;
   scenario: ScenarioName;
   seed?: number;

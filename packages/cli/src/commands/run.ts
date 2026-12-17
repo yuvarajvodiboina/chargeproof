@@ -2,6 +2,7 @@ import { parseArgs } from "node:util";
 import * as p from "@clack/prompts";
 import {
   formatTerminalReport,
+  getProviderAdapter,
   getScenarioDefinition,
   loadConfig,
   loadRecording,
@@ -104,17 +105,25 @@ export async function runReplayCommand(argv: string[]): Promise<number> {
     }
 
     const warnings: string[] = [];
+    const configuredApiVersion = config.apiVersion ?? config.stripeApiVersion;
     if (
       recording &&
-      config.stripeApiVersion &&
-      config.stripeApiVersion !== recording.stripeApiVersion
+      configuredApiVersion &&
+      configuredApiVersion !== recording.apiVersion
     ) {
       warnings.push(
-        `Stripe API version mismatch: recording used "${recording.stripeApiVersion}", but .chargeproof.json configures "${config.stripeApiVersion}". Consider re-recording to match your app's Stripe API version.`,
+        `API version mismatch: recording used "${recording.apiVersion}", but .chargeproof.json configures "${configuredApiVersion}". Consider re-recording to match your app's API version.`,
       );
     }
 
+    const activeProvider = recording?.provider ?? config.provider;
+    const adapter = getProviderAdapter(activeProvider);
+    if (adapter.status === "experimental" && adapter.statusNote) {
+      warnings.push(adapter.statusNote);
+    }
+
     const result = await runScenario({
+      provider: activeProvider,
       scenario: scenarioArg,
       endpoint,
       webhookSecret,

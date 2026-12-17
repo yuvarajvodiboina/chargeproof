@@ -1,5 +1,5 @@
 import type { AssertionExpect } from "../config/schema.js";
-import type { DeliveryRunResult, ScenarioName } from "../types.js";
+import type { DeliveryRunResult, ProviderName, ScenarioName } from "../types.js";
 
 export type SqlDialect = "sqlite" | "postgres";
 
@@ -54,9 +54,11 @@ export interface AssertionResult {
 }
 
 export interface ScenarioRunResult {
+  provider: ProviderName;
   scenario: ScenarioName;
   seed: number;
   endpoint: string;
+  synthesizedFields: string[];
   startedAt: string;
   finishedAt: string;
   durationMs: number;

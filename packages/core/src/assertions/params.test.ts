@@ -29,35 +29,39 @@ afterEach(() => {
 function makeRecording(customerId: string): RecordingV1 {
   return {
     schemaVersion: 1,
+    provider: "paddle",
     scenario: "duplicate-storm",
-    recordedAt: "2026-12-16T18:00:00.000Z",
-    stripeApiVersion: "2025-02-24.acacia",
-    mode: "test",
+    recordedAt: "2026-12-17T18:00:00.000Z",
+    apiVersion: "1",
+    mode: "sandbox",
     metadata: {
       recorderVersion: "0.1.0",
+      synthesizedFields: ["notification_id"],
       testClockIds: [],
+      simulationIds: [],
       objects: {
         customerId,
         subscriptionId: "sub_ParamTest01",
       },
       expectedFinalState: {
         subscriptionStatus: "active",
-        priceId: "price_pro_01",
+        priceId: "pri_pro_01",
       },
     },
     snapshots: {},
     events: [
       {
         id: "evt_ParamTest01",
-        object: "event",
-        type: "invoice.paid",
-        created: 1_765_908_000,
-        livemode: false,
-        data: {
-          object: {
-            id: "in_ParamTest01",
-            customer: customerId,
-            subscription: "sub_ParamTest01",
+        type: "transaction.billed",
+        occurredAt: "2026-12-17T18:00:00.000Z",
+        payload: {
+          event_id: "evt_ParamTest01",
+          event_type: "transaction.billed",
+          occurred_at: "2026-12-17T18:00:00.000Z",
+          data: {
+            id: "txn_ParamTest01",
+            customer_id: customerId,
+            subscription_id: "sub_ParamTest01",
           },
         },
       },
@@ -128,7 +132,7 @@ describe("compileParameterizedQuery", () => {
         { status: "{{expected.subscriptionStatus}}", price_id: "{{expected.priceId}}" },
         context,
       ),
-    ).toEqual({ status: "active", price_id: "price_pro_01" });
+    ).toEqual({ status: "active", price_id: "pri_pro_01" });
 
     expect(() =>
       compileParameterizedQuery({

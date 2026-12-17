@@ -1,12 +1,8 @@
-import { createTestStripeClient, formatStripeApiError } from "./stripe-client.js";
-import { assertSafeStripeKey } from "./stripe-guard.js";
+import { createTestStripeClient, formatStripeApiError } from "./client.js";
+import { assertSafeStripeKey } from "./guard.js";
 
 export const CHARGEPROOF_CLOCK_PREFIX = "chargeproof-";
 
-/**
- * Generates a standardized Chargeproof Test Clock name starting with `chargeproof-<runId>`
- * so `chargeproof cleanup --run <id>` and `--all` can always locate and delete run clocks.
- */
 export function testClockName(runId: string, role?: string): string {
   return role ? `${CHARGEPROOF_CLOCK_PREFIX}${runId}-${role}` : `${CHARGEPROOF_CLOCK_PREFIX}${runId}`;
 }
@@ -37,14 +33,10 @@ export interface ChargeproofTestClockSummary {
 
 export interface ListTestClocksInput {
   stripeKey: string | undefined;
-  /** When set, matches only clocks starting with `chargeproof-<runId>`. Otherwise matches all `chargeproof-*` clocks. */
   runId?: string;
   stripeClient?: StripeCleanupClient;
 }
 
-/**
- * Lists Stripe Test Clocks created by Chargeproof (filtered by `chargeproof-` or `chargeproof-<runId>`).
- */
 export async function listChargeproofTestClocks(
   input: ListTestClocksInput,
 ): Promise<ChargeproofTestClockSummary[]> {
@@ -88,9 +80,6 @@ export interface DeleteTestClocksResult {
   errors: Array<{ id: string; message: string }>;
 }
 
-/**
- * Deletes the given Stripe Test Clocks (which also removes all customers and subscriptions attached to them).
- */
 export async function deleteChargeproofTestClocks(
   input: DeleteTestClocksInput,
 ): Promise<DeleteTestClocksResult> {

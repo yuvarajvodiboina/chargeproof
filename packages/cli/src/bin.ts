@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { installSqliteWarningFilter, SCENARIO_NAMES } from "@chargeproof/core";
+import { installSqliteWarningFilter, PROVIDER_NAMES, SCENARIO_NAMES } from "@chargeproof/core";
 import { runCleanupCommand } from "./commands/cleanup.js";
 import { runRecordCommand } from "./commands/record.js";
 import { runReplayCommand } from "./commands/run.js";
@@ -10,13 +10,16 @@ installSqliteWarningFilter();
 
 function renderHelp(version: string): string {
   return `chargeproof v${version}
-Prove your Stripe webhooks survive production before your customers find out they don't.
+Prove your billing webhooks survive production before your customers find out they don't.
 
 Usage:
-  chargeproof record <scenario>   Record real Stripe test-mode events and snapshots
+  chargeproof record <scenario>   Record real sandbox events and unexpanded snapshots
   chargeproof run <scenario>      Replay a scenario against localhost and assert DB state
-  chargeproof cleanup             Delete Stripe Test Clocks created by Chargeproof
+  chargeproof cleanup             Delete temporary Chargeproof sandbox resources
   chargeproof test                Run all configured scenarios in headless CI mode
+
+Providers:
+  ${PROVIDER_NAMES.join(", ")} (default: paddle; stripe is experimental)
 
 Scenarios:
   ${SCENARIO_NAMES.join(", ")}
