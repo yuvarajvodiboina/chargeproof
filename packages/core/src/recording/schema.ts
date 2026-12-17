@@ -26,20 +26,37 @@ export const RecordingEventSchema = z.object({
   }),
 });
 
+export const DunningAccountBehaviorSchema = z.object({
+  pastDueStatus: z.string().min(1),
+  terminalStatus: z.string().min(1),
+  failedAttempts: z.number().int().nonnegative(),
+});
+
 export const RecordingMetadataSchema = z.object({
   recorderVersion: z.string().min(1),
+  runId: z.string().min(1).optional(),
+  cleanedUp: z.boolean().optional(),
   testClockIds: z.array(z.string()).default([]),
   objects: z.record(z.unknown()).default({}),
   expectedFinalState: z.record(z.unknown()).default({}),
+  dunningAccountBehavior: DunningAccountBehaviorSchema.optional(),
   notes: z.string().optional(),
 });
 
-export const RecordingSnapshotsSchema = z
+/**
+ * Unexpanded final Stripe object snapshot stored in a single flat map keyed by object ID.
+ * Each object retains its Stripe `"object"` discriminator (e.g. "subscription", "price", "invoice").
+ */
+export const StripeObjectSnapshotSchema = z
   .object({
-    subscriptions: z.record(z.record(z.unknown())).default({}),
-    customers: z.record(z.record(z.unknown())).default({}),
+    id: z.string().min(1),
+    object: z.string().min(1),
   })
-  .default({ subscriptions: {}, customers: {} });
+  .passthrough();
+
+export const RecordingSnapshotsSchema = z
+  .record(z.string().min(1), StripeObjectSnapshotSchema)
+  .default({});
 
 export const RecordingV1Schema = z.object({
   schemaVersion: z.literal(1),
@@ -53,7 +70,9 @@ export const RecordingV1Schema = z.object({
 });
 
 export type RecordingEvent = z.infer<typeof RecordingEventSchema>;
+export type DunningAccountBehavior = z.infer<typeof DunningAccountBehaviorSchema>;
 export type RecordingMetadata = z.infer<typeof RecordingMetadataSchema>;
+export type StripeObjectSnapshot = z.infer<typeof StripeObjectSnapshotSchema>;
 export type RecordingSnapshots = z.infer<typeof RecordingSnapshotsSchema>;
 export type RecordingV1 = z.infer<typeof RecordingV1Schema>;
 

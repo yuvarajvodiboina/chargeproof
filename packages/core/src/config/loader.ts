@@ -54,6 +54,12 @@ export function parseConfig(raw: unknown, baseDir: string): ChargeproofConfig {
 
   const recordingsDir = resolveMaybeRelative(baseDir, parsed.recordingsDir);
   const reset = resolveResetPaths(baseDir, parsed.reset);
+  const app = parsed.app
+    ? {
+        ...parsed.app,
+        cwd: parsed.app.cwd ? resolveMaybeRelative(baseDir, parsed.app.cwd) : baseDir,
+      }
+    : undefined;
 
   const database =
     parsed.database.dialect === "sqlite"
@@ -72,6 +78,7 @@ export function parseConfig(raw: unknown, baseDir: string): ChargeproofConfig {
     ...parsed,
     recordingsDir,
     database,
+    ...(app ? { app } : {}),
     ...(reset ? { reset } : {}),
   };
 }

@@ -45,7 +45,7 @@ function makeRecording(customerId: string): RecordingV1 {
         priceId: "price_pro_01",
       },
     },
-    snapshots: { subscriptions: {}, customers: {} },
+    snapshots: {},
     events: [
       {
         id: "evt_ParamTest01",

@@ -5,6 +5,8 @@ import { promisify } from "node:util";
 import type { ResolvedDatabaseConnection } from "../config/loader.js";
 import type { ResetConfig } from "../config/schema.js";
 import { loadBetterSqlite3, loadPg } from "./drivers.js";
+import { resolveSqliteDriver } from "./sqlite.js";
+import { installSqliteWarningFilter } from "./sqlite-warning.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -18,15 +20,30 @@ async function executeWritableSql(
   sql: string,
 ): Promise<void> {
   if (database.dialect === "sqlite") {
-    const Database = await loadBetterSqlite3();
-    const db = new Database(database.dbPath);
+    if (resolveSqliteDriver() === "better-sqlite3") {
+      const Database = await loadBetterSqlite3();
+      const db = new Database(database.dbPath);
+      try {
+        db.pragma("busy_timeout = 5000");
+        db.exec(sql);
+      } finally {
+        if (db.open) {
+          db.close();
+        }
+      }
+      return;
+    }
+
+    installSqliteWarningFilter();
+    const { DatabaseSync } = await import("node:sqlite");
+    const db = new DatabaseSync(database.dbPath, {
+      readOnly: false,
+      timeout: 5000,
+    });
     try {
-      db.pragma("busy_timeout = 5000");
       db.exec(sql);
     } finally {
-      if (db.open) {
-        db.close();
-      }
+      db.close();
     }
     return;
   }

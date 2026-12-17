@@ -30,15 +30,15 @@ function makeSubscriptionsRecording(): RecordingV1 {
       },
     },
     snapshots: {
-      subscriptions: {
-        sub_SubLifecycle01: {
-          id: "sub_SubLifecycle01",
-          status: "active",
-          items: { data: [{ price: { id: "price_pro_01" } }] },
-        },
+      sub_SubLifecycle01: {
+        id: "sub_SubLifecycle01",
+        object: "subscription",
+        status: "active",
+        items: { data: [{ price: { id: "price_pro_01" } }] },
       },
-      customers: {
-        cus_SubLifecycle01: { id: "cus_SubLifecycle01" },
+      cus_SubLifecycle01: {
+        id: "cus_SubLifecycle01",
+        object: "customer",
       },
     },
     events: [
@@ -153,7 +153,7 @@ function makeDunningRecording(): RecordingV1 {
         terminalStatus: "canceled",
       },
     },
-    snapshots: { subscriptions: {}, customers: {} },
+    snapshots: {},
     // Intentionally stored unsorted to verify dunningTransform enforces chronological order.
     events: [
       {

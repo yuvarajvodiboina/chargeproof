@@ -30,28 +30,26 @@ function makeBaseRecording(): RecordingV1 {
       },
     },
     snapshots: {
-      subscriptions: {
-        sub_1QTestSub01: {
-          id: "sub_1QTestSub01",
-          customer: "cus_TestCust01",
-          status: "active",
-          latest_invoice: {
-            id: "in_1QTestInv01",
-            payment_intent: {
-              id: "pi_1QTestPi01",
-              client_secret: "pi_1QTestPi01_secret_superSecretValue999",
-            },
+      sub_1QTestSub01: {
+        id: "sub_1QTestSub01",
+        object: "subscription",
+        customer: "cus_TestCust01",
+        status: "active",
+        latest_invoice: {
+          id: "in_1QTestInv01",
+          payment_intent: {
+            id: "pi_1QTestPi01",
+            client_secret: "pi_1QTestPi01_secret_superSecretValue999",
           },
         },
       },
-      customers: {
-        cus_TestCust01: {
-          id: "cus_TestCust01",
-          tax_id: "12-3456789",
-          bank_account: {
-            routing_number: "110000000",
-            account_number: "000123456789",
-          },
+      cus_TestCust01: {
+        id: "cus_TestCust01",
+        object: "customer",
+        tax_id: "12-3456789",
+        bank_account: {
+          routing_number: "110000000",
+          account_number: "000123456789",
         },
       },
     },
@@ -103,11 +101,11 @@ describe("redactRecording", () => {
     const eventObj = redacted.events[0]!.data.object;
     expect(eventObj["authorization"]).toBe(REDACTED_PLACEHOLDER);
 
-    const customerSnap = redacted.snapshots.customers["cus_TestCust01"]!;
+    const customerSnap = redacted.snapshots["cus_TestCust01"]!;
     expect(customerSnap["tax_id"]).toBe(REDACTED_PLACEHOLDER);
     expect(customerSnap["bank_account"]).toBe(REDACTED_PLACEHOLDER);
 
-    const subSnap = redacted.snapshots.subscriptions["sub_1QTestSub01"]!;
+    const subSnap = redacted.snapshots["sub_1QTestSub01"]!;
     const latestInvoice = subSnap["latest_invoice"] as {
       payment_intent: { id: string; client_secret: string };
     };

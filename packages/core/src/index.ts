@@ -23,6 +23,14 @@ export {
 } from "./signing/signer.js";
 
 export {
+  DEFAULT_OFFLINE_MOCK_PORT,
+  PINNED_STRIPE_API_VERSION,
+  stripeClientOptions,
+  type StripeClientOptionsInput,
+} from "./recording/constants.js";
+
+export {
+  DunningAccountBehaviorSchema,
   parseRecording,
   RecordingEventRequestSchema,
   RecordingEventSchema,
@@ -30,10 +38,13 @@ export {
   RecordingSnapshotsSchema,
   RecordingV1Schema,
   ScenarioNameSchema,
+  StripeObjectSnapshotSchema,
+  type DunningAccountBehavior,
   type RecordingEvent,
   type RecordingMetadata,
   type RecordingSnapshots,
   type RecordingV1,
+  type StripeObjectSnapshot,
 } from "./recording/schema.js";
 
 export {
@@ -49,6 +60,55 @@ export {
   resolveRecordingPath,
   saveRecording,
 } from "./recording/store.js";
+
+export {
+  assertSafeStripeKey,
+  UnsafeStripeKeyError,
+} from "./recording/stripe-guard.js";
+
+export {
+  createTestStripeClient,
+  DEFAULT_MAX_NETWORK_RETRIES,
+  formatStripeApiError,
+  generateRunId,
+  stepIdempotencyKey,
+  testEmailForRun,
+} from "./recording/stripe-client.js";
+
+export {
+  advanceTestClockAndWait,
+  type AdvanceTestClockInput,
+  type StripeClockClient,
+  type StripeTestClockObject,
+} from "./recording/clock.js";
+
+export {
+  EventCaptureTimeoutError,
+  pollRunEvents,
+  type ExpectedEventMatcher,
+  type PollRunEventsInput,
+  type StripeEventLike,
+  type StripeEventsClient,
+} from "./recording/poller.js";
+
+export {
+  captureFinalSnapshots,
+  collectStripeIdsFromValue,
+  normalizeUnexpandedSnapshot,
+  type CaptureFinalSnapshotsInput,
+  type CaptureFinalSnapshotsResult,
+  type StripeRetrieveResource,
+  type StripeSnapshotClient,
+} from "./recording/snapshots.js";
+
+export {
+  recordScenario,
+  type RecordScenarioOptions,
+  type RecordScenarioResult,
+  type StripeObjectBase,
+  type StripeRecorderClient,
+  type StripeSubscriptionLike,
+} from "./recording/recorder.js";
 
 export {
   DEFAULT_LATENCY_BUDGET_MS,
@@ -84,19 +144,23 @@ export {
 } from "./chaos/registry.js";
 
 export {
+  AppProcessConfigSchema,
   AssertionConfigSchema,
   AssertionExpectSchema,
   ChargeproofConfigSchema,
   DatabaseConfigSchema,
+  OfflineMockConfigSchema,
   PostgresDatabaseConfigSchema,
   ResetConfigSchema,
   ScenarioConfigSchema,
   ScenarioTransformOptionsSchema,
   SqliteDatabaseConfigSchema,
+  type AppProcessConfig,
   type AssertionConfig,
   type AssertionExpect,
   type ChargeproofConfig,
   type DatabaseConfig,
+  type OfflineMockConfig,
   type ResetConfig,
   type ScenarioConfig,
 } from "./config/schema.js";
@@ -139,7 +203,17 @@ export {
   type PgExports,
 } from "./assertions/drivers.js";
 
-export { createSqliteReadOnlyAdapter } from "./assertions/sqlite.js";
+export {
+  installSqliteWarningFilter,
+  isSqliteExperimentalWarning,
+} from "./assertions/sqlite-warning.js";
+
+export {
+  createSqliteReadOnlyAdapter,
+  resolveSqliteDriver,
+  type SqliteAdapterOptions,
+  type SqliteDriverChoice,
+} from "./assertions/sqlite.js";
 
 export {
   createPostgresReadOnlyAdapter,
@@ -174,3 +248,8 @@ export {
   runScenario,
   type RunScenarioOptions,
 } from "./runner/orchestrator.js";
+
+export {
+  formatTerminalReport,
+  type TerminalReportOptions,
+} from "./reporting/terminal.js";

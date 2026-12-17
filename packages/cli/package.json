@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "type": "module",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.16"
   },
   "description": "Prove your Stripe webhooks survive production before your customers find out they don't.",
   "bin": {
@@ -16,6 +16,8 @@
   },
   "dependencies": {
     "@chargeproof/core": "workspace:*",
+    "@clack/prompts": "^1.9.0",
+    "dotenv": "^18.0.10",
     "stripe": "^23.3.0",
     "zod": "^3.25.76"
   },

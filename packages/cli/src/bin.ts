@@ -1,14 +1,18 @@
 #!/usr/bin/env node
-import { parseArgs } from "node:util";
-import { SCENARIO_NAMES } from "@chargeproof/core";
+import { installSqliteWarningFilter, SCENARIO_NAMES } from "@chargeproof/core";
+import { runRecordCommand } from "./commands/record.js";
+import { runReplayCommand } from "./commands/run.js";
 import { getCliVersion } from "./version.js";
+
+// Suppress ONLY Node's SQLite ExperimentalWarning before any SQLite usage.
+installSqliteWarningFilter();
 
 function renderHelp(version: string): string {
   return `chargeproof v${version}
 Prove your Stripe webhooks survive production before your customers find out they don't.
 
 Usage:
-  chargeproof record <scenario>   Record real Stripe test-mode events
+  chargeproof record <scenario>   Record real Stripe test-mode events and snapshots
   chargeproof run <scenario>      Replay a scenario against localhost and assert DB state
   chargeproof test                Run all configured scenarios in headless CI mode
 
@@ -21,24 +25,41 @@ Options:
 `;
 }
 
-function main(): void {
+async function main(): Promise<void> {
   const version = getCliVersion();
-  const { values } = parseArgs({
-    args: process.argv.slice(2),
-    options: {
-      version: { type: "boolean", short: "v", default: false },
-      help: { type: "boolean", short: "h", default: false },
-    },
-    allowPositionals: true,
-    strict: false,
-  });
+  const args = process.argv.slice(2);
+  const command = args[0];
 
-  if (values.version) {
+  if (!command || command === "-h" || command === "--help") {
+    process.stdout.write(renderHelp(version));
+    return;
+  }
+
+  if (command === "-v" || command === "--version") {
     process.stdout.write(`${version}\n`);
     return;
   }
 
-  process.stdout.write(renderHelp(version));
+  if (command === "record") {
+    process.exitCode = await runRecordCommand(args.slice(1));
+    return;
+  }
+
+  if (command === "run") {
+    process.exitCode = await runReplayCommand(args.slice(1));
+    return;
+  }
+
+  if (command === "test") {
+    process.stderr.write(
+      `The "test" headless CI runner is scheduled for Phase 5. Use "chargeproof run <scenario>" for now.\n`,
+    );
+    process.exitCode = 1;
+    return;
+  }
+
+  process.stderr.write(`Unknown command "${command}". Run "chargeproof --help" for usage.\n`);
+  process.exitCode = 1;
 }
 
-main();
+void main();

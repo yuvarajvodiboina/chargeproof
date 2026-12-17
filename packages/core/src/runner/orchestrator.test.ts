@@ -90,7 +90,7 @@ function makeDuplicateStormRecording(): RecordingV1 {
       },
       expectedFinalState: {},
     },
-    snapshots: { subscriptions: {}, customers: {} },
+    snapshots: {},
     events: [
       {
         id: "evt_StormInvoicePaid01",
