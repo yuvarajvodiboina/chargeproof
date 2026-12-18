@@ -16,7 +16,7 @@ export const RecordingEventSchema = z.object({
   /** Explicitly marks synthetic unmapped events (unknown-events only; all other scenarios use real events). */
   synthetic: z.boolean().optional(),
   /** Exact provider wire webhook JSON sent to the target handler. */
-  payload: z.record(z.unknown()),
+  payload: z.record(z.string(), z.unknown()),
 });
 
 export const DunningAccountBehaviorSchema = z.object({
@@ -35,8 +35,8 @@ export const RecordingMetadataSchema = z.object({
   synthesizedFields: z.array(z.string()).default([]),
   testClockIds: z.array(z.string()).default([]),
   simulationIds: z.array(z.string()).default([]),
-  objects: z.record(z.unknown()).default({}),
-  expectedFinalState: z.record(z.unknown()).default({}),
+  objects: z.record(z.string(), z.unknown()).default({}),
+  expectedFinalState: z.record(z.string(), z.unknown()).default({}),
   dunningAccountBehavior: DunningAccountBehaviorSchema.optional(),
   notes: z.string().optional(),
 });
@@ -47,7 +47,7 @@ export const RecordingMetadataSchema = z.object({
  */
 export const SnapshotEntrySchema = z.object({
   resource: z.string().min(1),
-  data: z.record(z.unknown()),
+  data: z.record(z.string(), z.unknown()),
 });
 
 export const RecordingSnapshotsSchema = z
@@ -72,7 +72,7 @@ export const RecordingV1Schema = z
         const event = recording.events[i]!;
         if (event.payload["livemode"] === true) {
           ctx.addIssue({
-            code: z.ZodIssueCode.custom,
+            code: "custom",
             path: ["events", i, "payload", "livemode"],
             message: "Refusing Stripe event with livemode: true in a test-mode recording.",
           });

@@ -19,8 +19,8 @@ export const PADDLE_SIMULATION_SINK_URL = "https://chargeproof-sink.invalid/webh
 export const PADDLE_SDK_TOLERANCE_SECONDS = 5;
 
 export const PADDLE_DUNNING_CHECKOUT_INSTRUCTIONS = `Dunning requires two automatically-collected Paddle Sandbox subscriptions (so renewal simulations match the real entities):
-  1. In Paddle Sandbox Dashboard (https://sandbox-vendors.paddle.com), go to Developer tools -> Authentication -> Client-side tokens, click "Generate client-side token", and copy the test_... token.
-     (Also ensure Checkout -> Checkout settings -> Default payment link is set to any valid URL, and checkoutPriceId in examples/nextjs-demo/.chargeproof.json is set to a recurring pri_... from Catalog -> Products.)
+  1. Open https://sandbox-vendors.paddle.com/settings/authentication -> Client-side tokens tab, click "Generate client-side token", and copy the test_... token.
+     (Make sure a default payment link is set under Checkout -> Checkout settings, and checkoutPriceId in examples/nextjs-demo/.chargeproof.json is set to a recurring pri_... from Catalog -> Products.)
   2. Add PADDLE_SANDBOX_CLIENT_TOKEN=test_... to .env in the project root.
   3. Start the demo app: pnpm demo
   4. Open http://localhost:3000/checkout, click "Open Sandbox Checkout", pay with 4242 4242 4242 4242 (any future expiry, any 3-digit CVC, any postal code), and copy the resulting sub_... ID (Subscription A).

@@ -48,21 +48,21 @@ export const DatabaseConfigSchema = z
   .superRefine((cfg, ctx) => {
     if (cfg.dialect === "sqlite" && !cfg.path && !cfg.pathEnv && !cfg.url) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: "custom",
         message: "SQLite database config requires one of `path`, `pathEnv`, or `url`.",
       });
     }
     if (cfg.dialect === "postgres" && !cfg.url && !cfg.urlEnv) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: "custom",
         message: "Postgres database config requires either `url` or `urlEnv`.",
       });
     }
   });
 
 export const AssertionExpectSchema = z.union([
-  z.record(z.unknown()),
-  z.array(z.record(z.unknown())),
+  z.record(z.string(), z.unknown()),
+  z.array(z.record(z.string(), z.unknown())),
 ]);
 
 export const AssertionConfigSchema = z.object({

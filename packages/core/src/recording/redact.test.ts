@@ -111,6 +111,22 @@ describe("redactRecording", () => {
     expect(customerSnap.data["tax_id"]).toBe(REDACTED_PLACEHOLDER);
     expect(customerSnap.data["bank_account"]).toBe(REDACTED_PLACEHOLDER);
   });
+
+  it("scrubs seller domains from checkout.url while keeping transaction query parameters", () => {
+    const base = makeBaseRecording();
+    const firstPayloadData = base.events[0]!.payload["data"] as Record<string, unknown>;
+    firstPayloadData["checkout"] = {
+      url: "https://seller-private.example.org/pay?_ptxn=txn_01testtxn000000000000001",
+    };
+
+    const redacted = redactRecording(base);
+    const serialized = JSON.stringify(redacted);
+    expect(serialized).not.toContain("seller-private.example.org");
+    const redactedData = redacted.events[0]!.payload["data"] as Record<string, unknown>;
+    expect(redactedData["checkout"]).toEqual({
+      url: "https://checkout.chargeproof.invalid/pay?_ptxn=txn_01testtxn000000000000001",
+    });
+  });
 });
 
 describe("assertNoSecrets", () => {

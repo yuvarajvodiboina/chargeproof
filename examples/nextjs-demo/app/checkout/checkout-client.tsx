@@ -249,12 +249,13 @@ export function CheckoutClient({
 
       {!clientToken && !clientTokenError ? (
         <div className="callout callout-warn" role="alert">
-          <strong>Missing PADDLE_SANDBOX_CLIENT_TOKEN.</strong> In Paddle Sandbox Dashboard (
-          <code>https://sandbox-vendors.paddle.com</code>), open{" "}
-          <strong>Developer tools → Authentication → Client-side tokens</strong>, click{" "}
+          <strong>Missing PADDLE_SANDBOX_CLIENT_TOKEN.</strong> Open{" "}
+          <code>https://sandbox-vendors.paddle.com/settings/authentication</code> →{" "}
+          <strong>Client-side tokens</strong> tab, click{" "}
           <strong>Generate client-side token</strong>, add{" "}
           <code>PADDLE_SANDBOX_CLIENT_TOKEN=test_...</code> to the repo root <code>.env</code>, and
-          reload this page.
+          reload this page. (Also make sure a default payment link is set under{" "}
+          <strong>Checkout → Checkout settings</strong>.)
         </div>
       ) : null}
 
@@ -376,10 +377,11 @@ export function CheckoutClient({
         <h2 style={{ marginTop: 0 }}>Quick Steps</h2>
         <ol className="steps">
           <li>
-            In Paddle Sandbox (<code>https://sandbox-vendors.paddle.com</code>), go to{" "}
-            <strong>Developer tools → Authentication → Client-side tokens</strong>, click{" "}
+            Open <code>https://sandbox-vendors.paddle.com/settings/authentication</code> →{" "}
+            <strong>Client-side tokens</strong> tab, click{" "}
             <strong>Generate client-side token</strong>, and add{" "}
-            <code>PADDLE_SANDBOX_CLIENT_TOKEN=test_...</code> to <code>.env</code>.
+            <code>PADDLE_SANDBOX_CLIENT_TOKEN=test_...</code> to <code>.env</code>. Make sure a
+            default payment link is set under <strong>Checkout → Checkout settings</strong>.
           </li>
           <li>
             Click <strong>Open Sandbox Checkout</strong>, pay with{" "}

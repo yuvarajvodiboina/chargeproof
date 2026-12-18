@@ -48,7 +48,7 @@ export function readDemoCheckoutConfig(): DemoCheckoutConfig {
   if (rawToken.length > 0) {
     if (rawToken.startsWith("live_")) {
       clientTokenError =
-        "Refusing live Paddle client-side token (live_...). Use a Sandbox token starting with test_ from Developer tools -> Authentication -> Client-side tokens.";
+        "Refusing live Paddle client-side token (live_...). Use a Sandbox token starting with test_ from https://sandbox-vendors.paddle.com/settings/authentication (Client-side tokens tab).";
     } else if (!rawToken.startsWith("test_")) {
       clientTokenError =
         'PADDLE_SANDBOX_CLIENT_TOKEN must start with "test_" (copy the token string, not the ctkn_... entity ID).';

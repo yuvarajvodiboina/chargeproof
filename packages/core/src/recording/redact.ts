@@ -64,10 +64,26 @@ function redactString(value: string): string {
   return result;
 }
 
+const REDACTED_CHECKOUT_ORIGIN = "https://checkout.chargeproof.invalid";
+
+function scrubCheckoutUrl(url: string): string {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+      const pathAndQuery = `${parsed.pathname === "/" ? "" : parsed.pathname}${parsed.search}`;
+      return `${REDACTED_CHECKOUT_ORIGIN}${pathAndQuery}`;
+    }
+  } catch {
+    // Fall through to string secret redaction if not a valid URL
+  }
+  return redactString(url);
+}
+
 /**
- * Recursively clones and redacts sensitive keys and provider secret patterns while
- * preserving safe Paddle IDs (ctm_, sub_, txn_, pro_, pri_, add_, biz_, dsc_, paymtd_, evt_, ntf_)
- * and Stripe IDs (cus_, sub_, in_, evt_, price_, prod_, pm_, clock_).
+ * Recursively clones and redacts sensitive keys, provider secret patterns, and seller
+ * `checkout.url` domains while preserving safe Paddle IDs (ctm_, sub_, txn_, pro_, pri_,
+ * add_, biz_, dsc_, paymtd_, evt_, ntf_) and Stripe IDs (cus_, sub_, in_, evt_, price_,
+ * prod_, pm_, clock_).
  */
 export function redactValue<T>(value: T): T {
   if (value === null || value === undefined) {
@@ -87,6 +103,17 @@ export function redactValue<T>(value: T): T {
     for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
       if (isSensitiveKey(key)) {
         output[key] = entry === null ? null : REDACTED_PLACEHOLDER;
+      } else if (
+        key === "checkout" &&
+        entry !== null &&
+        typeof entry === "object" &&
+        !Array.isArray(entry)
+      ) {
+        const checkoutObj = redactValue(entry as Record<string, unknown>);
+        if (typeof checkoutObj["url"] === "string") {
+          checkoutObj["url"] = scrubCheckoutUrl(checkoutObj["url"]);
+        }
+        output[key] = checkoutObj;
       } else {
         output[key] = redactValue(entry);
       }
