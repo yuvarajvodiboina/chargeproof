@@ -134,6 +134,11 @@ export const ChargeproofConfigSchema = z.object({
   apiVersion: z.string().min(1).optional(),
   /** @deprecated Prefer `apiVersion`. Retained for compatibility with Stripe configs. */
   stripeApiVersion: z.string().min(1).optional(),
+  /** Recurring Paddle sandbox Price ID (`pri_...`) used by the demo `/checkout` helper page. */
+  checkoutPriceId: z
+    .string()
+    .regex(/^pri_[a-z0-9]+$/i, "checkoutPriceId must be a Paddle Price ID starting with pri_")
+    .optional(),
   recordingsDir: z.string().min(1).default(".chargeproof/recordings"),
   latencyBudgetMs: z.number().int().positive().default(5000),
   settleTimeoutMs: z.number().int().positive().default(3000),

@@ -86,8 +86,9 @@ export function formatTerminalReport(
 
   const hasSynthetic = result.delivery.attempts.some((attempt) => attempt.synthetic === true);
   if (hasSynthetic) {
+    const modeLabel = result.provider === "paddle" ? "Paddle Sandbox" : "Stripe test-mode";
     lines.push(
-      `  ${c.yellow("NOTE")} This scenario uses synthetic unmapped event types (all other scenarios use real Stripe test-mode events only).`,
+      `  ${c.yellow("NOTE")} This scenario uses synthetic unmapped event types (all other scenarios use real ${modeLabel} events only).`,
     );
   }
 

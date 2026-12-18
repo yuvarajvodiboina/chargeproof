@@ -9,7 +9,9 @@
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "chargeproof": "node packages/cli/dist/bin.js",
+    "demo": "pnpm --filter @chargeproof/nextjs-demo dev"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",

@@ -1,0 +1,1691 @@
+{
+  "schemaVersion": 1,
+  "provider": "paddle",
+  "scenario": "out-of-order",
+  "recordedAt": "2026-12-18T17:34:00.179Z",
+  "apiVersion": "1",
+  "mode": "sandbox",
+  "metadata": {
+    "recorderVersion": "0.1.0",
+    "runId": "cp_mxt9ozmx_34c7a6d8",
+    "cleanedUp": false,
+    "collectionMode": "manual",
+    "synthesizedFields": [
+      "notification_id"
+    ],
+    "testClockIds": [],
+    "simulationIds": [],
+    "objects": {
+      "productId": "pro_01ma53f63j5tw850n15yyxfak1",
+      "starterPriceId": "pri_01ma53f765kedhvn2y3an3aa54",
+      "proPriceId": "pri_01ma53f7g8p5g64w5zs6j4r1yy",
+      "priceId": "pri_01ma53f7g8p5g64w5zs6j4r1yy",
+      "customerId": "ctm_01ma53f7tdc67n28d1y92rectc",
+      "addressId": "add_01ma53f8426p2mtcxfyv1smem7",
+      "transactionId": "txn_01ma53f8fk2t0z4naa6d47jh7d",
+      "subscriptionId": "sub_01ma53f9mczy3y5agnd4gtyfgv"
+    },
+    "expectedFinalState": {
+      "subscriptionStatus": "active",
+      "priceId": "pri_01ma53f7g8p5g64w5zs6j4r1yy",
+      "customerId": "ctm_01ma53f7tdc67n28d1y92rectc",
+      "subscriptionId": "sub_01ma53f9mczy3y5agnd4gtyfgv"
+    },
+    "notes": "Real Paddle GET /events data with a synthesized deterministic notification_id."
+  },
+  "snapshots": {
+    "pro_01ma53f63j5tw850n15yyxfak1": {
+      "resource": "product",
+      "data": {
+        "id": "pro_01ma53f63j5tw850n15yyxfak1",
+        "name": "Chargeproof Out-of-Order (cp_mxt9ozmx_34c7a6d8)",
+        "tax_category": "standard",
+        "type": "standard",
+        "description": null,
+        "image_url": null,
+        "custom_data": {
+          "chargeproof_run_id": "cp_mxt9ozmx_34c7a6d8"
+        },
+        "status": "active",
+        "import_meta": null,
+        "created_at": "2026-12-18T17:33:49.042Z",
+        "updated_at": "2026-12-18T17:33:49.042Z"
+      }
+    },
+    "pri_01ma53f765kedhvn2y3an3aa54": {
+      "resource": "price",
+      "data": {
+        "id": "pri_01ma53f765kedhvn2y3an3aa54",
+        "product_id": "pro_01ma53f63j5tw850n15yyxfak1",
+        "type": "standard",
+        "description": "Chargeproof Starter Monthly",
+        "name": null,
+        "billing_cycle": {
+          "interval": "month",
+          "frequency": 1
+        },
+        "trial_period": null,
+        "tax_mode": "location",
+        "unit_price": {
+          "amount": "1000",
+          "currency_code": "USD"
+        },
+        "unit_price_overrides": [],
+        "allowances": [],
+        "custom_data": {
+          "chargeproof_run_id": "cp_mxt9ozmx_34c7a6d8",
+          "tier": "starter"
+        },
+        "status": "active",
+        "quantity": {
+          "minimum": 1,
+          "maximum": 100
+        },
+        "import_meta": null,
+        "created_at": "2026-12-18T17:33:50.149Z",
+        "updated_at": "2026-12-18T17:33:50.149Z"
+      }
+    },
+    "pri_01ma53f7g8p5g64w5zs6j4r1yy": {
+      "resource": "price",
+      "data": {
+        "id": "pri_01ma53f7g8p5g64w5zs6j4r1yy",
+        "product_id": "pro_01ma53f63j5tw850n15yyxfak1",
+        "type": "standard",
+        "description": "Chargeproof Pro Monthly",
+        "name": null,
+        "billing_cycle": {
+          "interval": "month",
+          "frequency": 1
+        },
+        "trial_period": null,
+        "tax_mode": "location",
+        "unit_price": {
+          "amount": "3000",
+          "currency_code": "USD"
+        },
+        "unit_price_overrides": [],
+        "allowances": [],
+        "custom_data": {
+          "chargeproof_run_id": "cp_mxt9ozmx_34c7a6d8",
+          "tier": "pro"
+        },
+        "status": "active",
+        "quantity": {
+          "minimum": 1,
+          "maximum": 100
+        },
+        "import_meta": null,
+        "created_at": "2026-12-18T17:33:50.472Z",
+        "updated_at": "2026-12-18T17:33:50.472Z"
+      }
+    },
+    "ctm_01ma53f7tdc67n28d1y92rectc": {
+      "resource": "customer",
+      "data": {
+        "id": "ctm_01ma53f7tdc67n28d1y92rectc",
+        "status": "active",
+        "custom_data": {
+          "chargeproof_run_id": "cp_mxt9ozmx_34c7a6d8"
+        },
+        "name": "Chargeproof OutOfOrder (cp_mxt9ozmx_34c7a6d8)",
+        "email": "chargeproof+cp_mxt9ozmx_34c7a6d8@example.com",
+        "marketing_consent": false,
+        "locale": "en",
+        "created_at": "2026-12-18T17:33:50.797Z",
+        "updated_at": "2026-12-18T17:33:50.797Z",
+        "import_meta": null
+      }
+    },
+    "add_01ma53f8426p2mtcxfyv1smem7": {
+      "resource": "address",
+      "data": {
+        "id": "add_01ma53f8426p2mtcxfyv1smem7",
+        "status": "active",
+        "customer_id": "ctm_01ma53f7tdc67n28d1y92rectc",
+        "description": "Chargeproof Address (cp_mxt9ozmx_34c7a6d8)",
+        "first_line": "100 Main St",
+        "second_line": null,
+        "city": "New York",
+        "postal_code": "10001",
+        "region": "NY",
+        "country_code": "US",
+        "custom_data": {
+          "chargeproof_run_id": "cp_mxt9ozmx_34c7a6d8"
+        },
+        "created_at": "2026-12-18T17:33:51.106Z",
+        "updated_at": "2026-12-18T17:33:51.106Z",
+        "import_meta": null
+      }
+    },
+    "txn_01ma53f8fk2t0z4naa6d47jh7d": {
+      "resource": "transaction",
+      "data": {
+        "id": "txn_01ma53f8fk2t0z4naa6d47jh7d",
+        "status": "billed",
+        "customer_id": "ctm_01ma53f7tdc67n28d1y92rectc",
+        "address_id": "add_01ma53f8426p2mtcxfyv1smem7",
+        "business_id": null,
+        "custom_data": {
+          "chargeproof_run_id": "cp_mxt9ozmx_34c7a6d8"
+        },
+        "origin": "api",
+        "collection_mode": "manual",
+        "subscription_id": null,
+        "invoice_id": "inv_01ma53f91gyz989whbssr85x86",
+        "invoice_number": "165386-10004",
+        "billing_details": {
+          "enable_checkout": false,
+          "payment_terms": {
+            "interval": "day",
+            "frequency": 30
+          },
+          "purchase_order_number": null,
+          "additional_information": null
+        },
+        "billing_period": null,
+        "currency_code": "USD",
+        "discount_id": null,
+        "created_at": "2026-12-18T17:33:51.709055Z",
+        "updated_at": "2026-12-18T17:33:53.349598Z",
+        "revised_at": null,
+        "billed_at": "2026-12-18T17:33:52.038246Z",
+        "items": [
+          {
+            "price": {
+              "id": "pri_01ma53f765kedhvn2y3an3aa54",
+              "description": "Chargeproof Starter Monthly",
+              "type": "standard",
+              "name": null,
+              "product_id": "pro_01ma53f63j5tw850n15yyxfak1",
+              "billing_cycle": {
+                "interval": "month",
+                "frequency": 1
+              },
+              "trial_period": null,
+              "tax_mode": "location",
+              "unit_price": {
+                "amount": "1000",
+                "currency_code": "USD"
+              },
+              "unit_price_overrides": [],
+              "allowances": [],
+              "custom_data": {
+                "chargeproof_run_id": "cp_mxt9ozmx_34c7a6d8",
+                "tier": "starter"
+              },
+              "quantity": {
+                "minimum": 1,
+                "maximum": 100
+              },
+              "status": "active",
+              "created_at": "2026-12-18T17:33:50.149Z",
+              "updated_at": "2026-12-18T17:33:50.149Z",
+              "import_meta": null
+            },
+            "quantity": 1,
+            "proration": null
+          }
+        ],
+        "details": {
+          "tax_rates_used": [
+            {
+              "tax_rate": "0.08875",
+              "totals": {
+                "subtotal": "1000",
+                "discount": "0",
+                "tax": "89",
+                "total": "1089"
+              }
+            }
+          ],
+          "totals": {
+            "subtotal": "1000",
+            "tax": "89",
+            "discount": "0",
+            "total": "1089",
+            "grand_total": "1089",
+            "grand_total_tax": "89",
+            "fee": null,
+            "credit": "0",
+            "credit_to_balance": "0",
+            "balance": "1089",
+            "earnings": null,
+            "currency_code": "USD",
+            "exchange_rate": "1"
+          },
+          "adjusted_totals": {
+            "subtotal": "1000",
+            "tax": "89",
+            "total": "1089",
+            "grand_total": "1089",
+            "grand_total_tax": "89",
+            "fee": null,
+            "retained_fee": "0",
+            "earnings": null,
+            "currency_code": "USD"
+          },
+          "payout_totals": null,
+          "adjusted_payout_totals": null,
+          "line_items": [
+            {
+              "id": "txnitm_01ma53f8ps1b152fbmbpw2bt5r",
+              "price_id": "pri_01ma53f765kedhvn2y3an3aa54",
+              "quantity": 1,
+              "totals": {
+                "subtotal": "1000",
+                "tax": "89",
+                "discount": "0",
+                "total": "1089"
+              },
+              "product": {
+                "id": "pro_01ma53f63j5tw850n15yyxfak1",
+                "name": "Chargeproof Out-of-Order (cp_mxt9ozmx_34c7a6d8)",
+                "description": null,
+                "type": "standard",
+                "tax_category": "standard",
+                "image_url": null,
+                "custom_data": {
+                  "chargeproof_run_id": "cp_mxt9ozmx_34c7a6d8"
+                },
+                "status": "active",
+                "import_meta": null,
+                "created_at": "2026-12-18T17:33:49.042Z",
+                "updated_at": "2026-12-18T17:33:49.042Z"
+              },
+              "tax_rate": "0.08875",
+              "unit_totals": {
+                "subtotal": "1000",
+                "tax": "89",
+                "discount": "0",
+                "total": "1089"
+              },
+              "proration": null
+            }
+          ]
+        },
+        "payments": [],
+        "checkout": {
+          "url": null
+        },
+        "receipt_data": null
+      }
+    },
+    "sub_01ma53f9mczy3y5agnd4gtyfgv": {
+      "resource": "subscription",
+      "data": {
+        "id": "sub_01ma53f9mczy3y5agnd4gtyfgv",
+        "status": "active",
+        "customer_id": "ctm_01ma53f7tdc67n28d1y92rectc",
+        "address_id": "add_01ma53f8426p2mtcxfyv1smem7",
+        "business_id": null,
+        "currency_code": "USD",
+        "created_at": "2026-12-18T17:33:52.652Z",
+        "updated_at": "2026-12-18T17:33:54.962Z",
+        "started_at": "2026-12-18T17:33:52.647Z",
+        "first_billed_at": "2026-12-18T17:33:52.647Z",
+        "next_billed_at": "2027-01-18T17:33:52.647Z",
+        "paused_at": null,
+        "canceled_at": null,
+        "collection_mode": "manual",
+        "billing_details": {
+          "enable_checkout": false,
+          "purchase_order_number": null,
+          "additional_information": null,
+          "payment_terms": {
+            "frequency": 30,
+            "interval": "day"
+          }
+        },
+        "current_billing_period": {
+          "starts_at": "2026-12-18T17:33:52.647Z",
+          "ends_at": "2027-01-18T17:33:52.647Z"
+        },
+        "billing_cycle": {
+          "frequency": 1,
+          "interval": "month"
+        },
+        "scheduled_change": null,
+        "items": [
+          {
+            "status": "active",
+            "quantity": 1,
+            "recurring": true,
+            "created_at": "2026-12-18T17:33:54.96Z",
+            "updated_at": "2026-12-18T17:33:54.96Z",
+            "previously_billed_at": null,
+            "next_billed_at": "2027-01-18T17:33:52.647Z",
+            "trial_dates": null,
+            "price": {
+              "id": "pri_01ma53f7g8p5g64w5zs6j4r1yy",
+              "product_id": "pro_01ma53f63j5tw850n15yyxfak1",
+              "type": "standard",
+              "description": "Chargeproof Pro Monthly",
+              "name": null,
+              "tax_mode": "location",
+              "billing_cycle": {
+                "frequency": 1,
+                "interval": "month"
+              },
+              "trial_period": null,
+              "unit_price": {
+                "amount": "3000",
+                "currency_code": "USD"
+              },
+              "unit_price_overrides": [],
+              "allowances": [],
+              "custom_data": {
+                "chargeproof_run_id": "cp_mxt9ozmx_34c7a6d8",
+                "tier": "pro"
+              },
+              "status": "active",
+              "quantity": {
+                "minimum": 1,
+                "maximum": 100
+              },
+              "import_meta": null,
+              "created_at": "2026-12-18T17:33:50.472Z",
+              "updated_at": "2026-12-18T17:33:50.472Z"
+            },
+            "product": {
+              "id": "pro_01ma53f63j5tw850n15yyxfak1",
+              "name": "Chargeproof Out-of-Order (cp_mxt9ozmx_34c7a6d8)",
+              "type": "standard",
+              "tax_category": "standard",
+              "description": null,
+              "image_url": null,
+              "custom_data": {
+                "chargeproof_run_id": "cp_mxt9ozmx_34c7a6d8"
+              },
+              "status": "active",
+              "created_at": "2026-12-18T17:33:49.042Z",
+              "updated_at": "2026-12-18T17:33:49.042Z"
+            }
+          }
+        ],
+        "custom_data": {
+          "chargeproof_run_id": "cp_mxt9ozmx_34c7a6d8",
+          "tier": "pro"
+        },
+        "management_urls": {
+          "update_payment_method": null,
+          "view_subscription": "https://sandbox-customer-portal.paddle.com/cpl_01ma51qc9dn0xyebf2njd0vk67?action=view_subscription&subscription_id=sub_01ma53f9mczy3y5agnd4gtyfgv&token=redacted",
+          "cancel": "https://sandbox-customer-portal.paddle.com/cpl_01ma51qc9dn0xyebf2njd0vk67?action=cancel_subscription&subscription_id=sub_01ma53f9mczy3y5agnd4gtyfgv&token=redacted"
+        },
+        "discount": null,
+        "import_meta": null,
+        "consent_requirements": []
+      }
+    }
+  },
+  "events": [
+    {
+      "id": "evt_01ma53f63qzdhnajmd2jcaq9jd",
+      "type": "product.created",
+      "occurredAt": "2026-12-18T17:33:49.047825Z",
+      "payload": {
+        "event_id": "evt_01ma53f63qzdhnajmd2jcaq9jd",
+        "event_type": "product.created",
+        "occurred_at": "2026-12-18T17:33:49.047825Z",
+        "data": {
+          "id": "pro_01ma53f63j5tw850n15yyxfak1",
+          "status": "active",
+          "name": "Chargeproof Out-of-Order (cp_mxt9ozmx_34c7a6d8)",
+          "description": null,
+          "type": "standard",
+          "tax_category": "standard",
+          "image_url": null,
+          "custom_data": {
+            "chargeproof_run_id": "cp_mxt9ozmx_34c7a6d8"
+          },
+          "created_at": "2026-12-18T17:33:49.042Z",
+          "updated_at": "2026-12-18T17:33:49.042Z",
+          "import_meta": null
+        },
+        "notification_id": "ntf_01z22spwtnz0q5jcst9ck58fs0"
+      }
+    },
+    {
+      "id": "evt_01ma53f76sdykpagtg5ggryayj",
+      "type": "price.created",
+      "occurredAt": "2026-12-18T17:33:50.169965Z",
+      "payload": {
+        "event_id": "evt_01ma53f76sdykpagtg5ggryayj",
+        "event_type": "price.created",
+        "occurred_at": "2026-12-18T17:33:50.169965Z",
+        "data": {
+          "id": "pri_01ma53f765kedhvn2y3an3aa54",
+          "status": "active",
+          "description": "Chargeproof Starter Monthly",
+          "type": "standard",
+          "name": null,
+          "product_id": "pro_01ma53f63j5tw850n15yyxfak1",
+          "billing_cycle": {
+            "interval": "month",
+            "frequency": 1
+          },
+          "trial_period": null,
+          "tax_mode": "location",
+          "unit_price": {
+            "amount": "1000",
+            "currency_code": "USD"
+          },
+          "unit_price_overrides": [],
+          "quantity": {
+            "maximum": 100,
+            "minimum": 1
+          },
+          "custom_data": {
+            "tier": "starter",
+            "chargeproof_run_id": "cp_mxt9ozmx_34c7a6d8"
+          },
+          "import_meta": null,
+          "created_at": "2026-12-18T17:33:50.149Z",
+          "updated_at": "2026-12-18T17:33:50.149Z"
+        },
+        "notification_id": "ntf_01ny2h54nx89b7ey4cm7nbfhbm"
+      }
+    },
+    {
+      "id": "evt_01ma53f7gqe81x6ypqfq9dge51",
+      "type": "price.created",
+      "occurredAt": "2026-12-18T17:33:50.487711Z",
+      "payload": {
+        "event_id": "evt_01ma53f7gqe81x6ypqfq9dge51",
+        "event_type": "price.created",
+        "occurred_at": "2026-12-18T17:33:50.487711Z",
+        "data": {
+          "id": "pri_01ma53f7g8p5g64w5zs6j4r1yy",
+          "status": "active",
+          "description": "Chargeproof Pro Monthly",
+          "type": "standard",
+          "name": null,
+          "product_id": "pro_01ma53f63j5tw850n15yyxfak1",
+          "billing_cycle": {
+            "interval": "month",
+            "frequency": 1
+          },
+          "trial_period": null,
+          "tax_mode": "location",
+          "unit_price": {
+            "amount": "3000",
+            "currency_code": "USD"
+          },
+          "unit_price_overrides": [],
+          "quantity": {
+            "maximum": 100,
+            "minimum": 1
+          },
+          "custom_data": {
+            "tier": "pro",
+            "chargeproof_run_id": "cp_mxt9ozmx_34c7a6d8"
+          },
+          "import_meta": null,
+          "created_at": "2026-12-18T17:33:50.472Z",
+          "updated_at": "2026-12-18T17:33:50.472Z"
+        },
+        "notification_id": "ntf_01xms7jgsa72xpnrdtqgp3mtyv"
+      }
+    },
+    {
+      "id": "evt_01ma53f7tg032x65zjrk6v5w0z",
+      "type": "customer.created",
+      "occurredAt": "2026-12-18T17:33:50.800973Z",
+      "payload": {
+        "event_id": "evt_01ma53f7tg032x65zjrk6v5w0z",
+        "event_type": "customer.created",
+        "occurred_at": "2026-12-18T17:33:50.800973Z",
+        "data": {
+          "id": "ctm_01ma53f7tdc67n28d1y92rectc",
+          "name": "Chargeproof OutOfOrder (cp_mxt9ozmx_34c7a6d8)",
+          "email": "chargeproof+cp_mxt9ozmx_34c7a6d8@example.com",
+          "marketing_consent": false,
+          "status": "active",
+          "custom_data": {
+            "chargeproof_run_id": "cp_mxt9ozmx_34c7a6d8"
+          },
+          "locale": "en",
+          "created_at": "2026-12-18T17:33:50.797Z",
+          "updated_at": "2026-12-18T17:33:50.797Z",
+          "import_meta": null
+        },
+        "notification_id": "ntf_01fhw1e9zk46wabxv2j42b6dvw"
+      }
+    },
+    {
+      "id": "evt_01ma53f848g923t893cb1355eq",
+      "type": "address.created",
+      "occurredAt": "2026-12-18T17:33:51.112088Z",
+      "payload": {
+        "event_id": "evt_01ma53f848g923t893cb1355eq",
+        "event_type": "address.created",
+        "occurred_at": "2026-12-18T17:33:51.112088Z",
+        "data": {
+          "id": "add_01ma53f8426p2mtcxfyv1smem7",
+          "description": "Chargeproof Address (cp_mxt9ozmx_34c7a6d8)",
+          "first_line": "100 Main St",
+          "second_line": null,
+          "city": "New York",
+          "postal_code": "10001",
+          "region": "NY",
+          "country_code": "US",
+          "custom_data": {
+            "chargeproof_run_id": "cp_mxt9ozmx_34c7a6d8"
+          },
+          "status": "active",
+          "created_at": "2026-12-18T17:33:51.106Z",
+          "updated_at": "2026-12-18T17:33:51.106Z",
+          "import_meta": null,
+          "customer_id": "ctm_01ma53f7tdc67n28d1y92rectc"
+        },
+        "notification_id": "ntf_01ft95h0dxvf0bxbacfd9vb82a"
+      }
+    },
+    {
+      "id": "evt_01ma53f8q79fpf26st1m183ggk",
+      "type": "transaction.created",
+      "occurredAt": "2026-12-18T17:33:51.719078Z",
+      "payload": {
+        "event_id": "evt_01ma53f8q79fpf26st1m183ggk",
+        "event_type": "transaction.created",
+        "occurred_at": "2026-12-18T17:33:51.719078Z",
+        "data": {
+          "id": "txn_01ma53f8fk2t0z4naa6d47jh7d",
+          "status": "ready",
+          "customer_id": "ctm_01ma53f7tdc67n28d1y92rectc",
+          "address_id": "add_01ma53f8426p2mtcxfyv1smem7",
+          "business_id": null,
+          "custom_data": {
+            "chargeproof_run_id": "cp_mxt9ozmx_34c7a6d8"
+          },
+          "currency_code": "USD",
+          "origin": "api",
+          "subscription_id": null,
+          "invoice_id": null,
+          "invoice_number": null,
+          "collection_mode": "manual",
+          "discount_id": null,
+          "billing_details": {
+            "payment_terms": {
+              "interval": "day",
+              "frequency": 30
+            },
+            "enable_checkout": false,
+            "purchase_order_number": null,
+            "additional_information": null
+          },
+          "billing_period": null,
+          "items": [
+            {
+              "price": {
+                "id": "pri_01ma53f765kedhvn2y3an3aa54",
+                "name": null,
+                "type": "standard",
+                "status": "active",
+                "quantity": {
+                  "maximum": 100,
+                  "minimum": 1
+                },
+                "tax_mode": "location",
+                "created_at": "2026-12-18T17:33:50.149Z",
+                "product_id": "pro_01ma53f63j5tw850n15yyxfak1",
+                "unit_price": {
+                  "amount": "1000",
+                  "currency_code": "USD"
+                },
+                "updated_at": "2026-12-18T17:33:50.149Z",
+                "custom_data": {
+                  "tier": "starter",
+                  "chargeproof_run_id": "cp_mxt9ozmx_34c7a6d8"
+                },
+                "description": "Chargeproof Starter Monthly",
+                "trial_period": null,
+                "billing_cycle": {
+                  "interval": "month",
+                  "frequency": 1
+                },
+                "unit_price_overrides": []
+              },
+              "quantity": 1,
+              "proration": null
+            }
+          ],
+          "details": {
+            "totals": {
+              "fee": null,
+              "tax": "89",
+              "total": "1089",
+              "credit": "0",
+              "balance": "1089",
+              "discount": "0",
+              "earnings": null,
+              "subtotal": "1000",
+              "grand_total": "1089",
+              "currency_code": "USD",
+              "grand_total_tax": "89",
+              "credit_to_balance": "0"
+            },
+            "line_items": [
+              {
+                "id": "txnitm_01ma53f8ps1b152fbmbpw2bt5r",
+                "totals": {
+                  "tax": "89",
+                  "total": "1089",
+                  "discount": "0",
+                  "subtotal": "1000"
+                },
+                "product": {
+                  "id": "pro_01ma53f63j5tw850n15yyxfak1",
+                  "name": "Chargeproof Out-of-Order (cp_mxt9ozmx_34c7a6d8)",
+                  "type": "standard",
+                  "status": "active",
+                  "image_url": null,
+                  "created_at": "2026-12-18T17:33:49.042Z",
+                  "updated_at": "2026-12-18T17:33:49.042Z",
+                  "custom_data": {
+                    "chargeproof_run_id": "cp_mxt9ozmx_34c7a6d8"
+                  },
+                  "description": null,
+                  "tax_category": "standard"
+                },
+                "price_id": "pri_01ma53f765kedhvn2y3an3aa54",
+                "quantity": 1,
+                "tax_rate": "0.08875",
+                "unit_totals": {
+                  "tax": "89",
+                  "total": "1089",
+                  "discount": "0",
+                  "subtotal": "1000"
+                }
+              }
+            ],
+            "payout_totals": null,
+            "tax_rates_used": [
+              {
+                "totals": {
+                  "tax": "89",
+                  "total": "1089",
+                  "discount": "0",
+                  "subtotal": "1000"
+                },
+                "tax_rate": "0.08875"
+              }
+            ],
+            "adjusted_totals": {
+              "fee": null,
+              "tax": "89",
+              "total": "1089",
+              "earnings": null,
+              "subtotal": "1000",
+              "grand_total": "1089",
+              "retained_fee": "0",
+              "currency_code": "USD",
+              "grand_total_tax": "89"
+            },
+            "adjusted_payout_totals": null
+          },
+          "payments": [],
+          "checkout": {
+            "url": null
+          },
+          "created_at": "2026-12-18T17:33:51.709055865Z",
+          "updated_at": "2026-12-18T17:33:51.709055865Z",
+          "billed_at": null,
+          "revised_at": null,
+          "receipt_data": null
+        },
+        "notification_id": "ntf_01tgaj4dae9bvkvpetxcs77rzh"
+      }
+    },
+    {
+      "id": "evt_01ma53f8q9ytwm2t2cpbev5j71",
+      "type": "transaction.ready",
+      "occurredAt": "2026-12-18T17:33:51.721230Z",
+      "payload": {
+        "event_id": "evt_01ma53f8q9ytwm2t2cpbev5j71",
+        "event_type": "transaction.ready",
+        "occurred_at": "2026-12-18T17:33:51.721230Z",
+        "data": {
+          "id": "txn_01ma53f8fk2t0z4naa6d47jh7d",
+          "status": "ready",
+          "customer_id": "ctm_01ma53f7tdc67n28d1y92rectc",
+          "address_id": "add_01ma53f8426p2mtcxfyv1smem7",
+          "business_id": null,
+          "custom_data": {
+            "chargeproof_run_id": "cp_mxt9ozmx_34c7a6d8"
+          },
+          "currency_code": "USD",
+          "origin": "api",
+          "subscription_id": null,
+          "invoice_id": null,
+          "invoice_number": null,
+          "collection_mode": "manual",
+          "discount_id": null,
+          "billing_details": {
+            "payment_terms": {
+              "interval": "day",
+              "frequency": 30
+            },
+            "enable_checkout": false,
+            "purchase_order_number": null,
+            "additional_information": null
+          },
+          "billing_period": null,
+          "items": [
+            {
+              "price": {
+                "id": "pri_01ma53f765kedhvn2y3an3aa54",
+                "name": null,
+                "type": "standard",
+                "status": "active",
+                "quantity": {
+                  "maximum": 100,
+                  "minimum": 1
+                },
+                "tax_mode": "location",
+                "created_at": "2026-12-18T17:33:50.149Z",
+                "product_id": "pro_01ma53f63j5tw850n15yyxfak1",
+                "unit_price": {
+                  "amount": "1000",
+                  "currency_code": "USD"
+                },
+                "updated_at": "2026-12-18T17:33:50.149Z",
+                "custom_data": {
+                  "tier": "starter",
+                  "chargeproof_run_id": "cp_mxt9ozmx_34c7a6d8"
+                },
+                "description": "Chargeproof Starter Monthly",
+                "trial_period": null,
+                "billing_cycle": {
+                  "interval": "month",
+                  "frequency": 1
+                },
+                "unit_price_overrides": []
+              },
+              "quantity": 1,
+              "proration": null
+            }
+          ],
+          "details": {
+            "totals": {
+              "fee": null,
+              "tax": "89",
+              "total": "1089",
+              "credit": "0",
+              "balance": "1089",
+              "discount": "0",
+              "earnings": null,
+              "subtotal": "1000",
+              "grand_total": "1089",
+              "currency_code": "USD",
+              "grand_total_tax": "89",
+              "credit_to_balance": "0"
+            },
+            "line_items": [
+              {
+                "id": "txnitm_01ma53f8ps1b152fbmbpw2bt5r",
+                "totals": {
+                  "tax": "89",
+                  "total": "1089",
+                  "discount": "0",
+                  "subtotal": "1000"
+                },
+                "product": {
+                  "id": "pro_01ma53f63j5tw850n15yyxfak1",
+                  "name": "Chargeproof Out-of-Order (cp_mxt9ozmx_34c7a6d8)",
+                  "type": "standard",
+                  "status": "active",
+                  "image_url": null,
+                  "created_at": "2026-12-18T17:33:49.042Z",
+                  "updated_at": "2026-12-18T17:33:49.042Z",
+                  "custom_data": {
+                    "chargeproof_run_id": "cp_mxt9ozmx_34c7a6d8"
+                  },
+                  "description": null,
+                  "tax_category": "standard"
+                },
+                "price_id": "pri_01ma53f765kedhvn2y3an3aa54",
+                "quantity": 1,
+                "tax_rate": "0.08875",
+                "unit_totals": {
+                  "tax": "89",
+                  "total": "1089",
+                  "discount": "0",
+                  "subtotal": "1000"
+                }
+              }
+            ],
+            "payout_totals": null,
+            "tax_rates_used": [
+              {
+                "totals": {
+                  "tax": "89",
+                  "total": "1089",
+                  "discount": "0",
+                  "subtotal": "1000"
+                },
+                "tax_rate": "0.08875"
+              }
+            ],
+            "adjusted_totals": {
+              "fee": null,
+              "tax": "89",
+              "total": "1089",
+              "earnings": null,
+              "subtotal": "1000",
+              "grand_total": "1089",
+              "retained_fee": "0",
+              "currency_code": "USD",
+              "grand_total_tax": "89"
+            },
+            "adjusted_payout_totals": null
+          },
+          "payments": [],
+          "checkout": {
+            "url": null
+          },
+          "created_at": "2026-12-18T17:33:51.709055865Z",
+          "updated_at": "2026-12-18T17:33:51.709055865Z",
+          "billed_at": null,
+          "revised_at": null,
+          "receipt_data": null
+        },
+        "notification_id": "ntf_01xk79cqathjdh77smnpwkqfgy"
+      }
+    },
+    {
+      "id": "evt_01ma53f994jgbk8e82x4m2xadf",
+      "type": "transaction.updated",
+      "occurredAt": "2026-12-18T17:33:52.292624Z",
+      "payload": {
+        "event_id": "evt_01ma53f994jgbk8e82x4m2xadf",
+        "event_type": "transaction.updated",
+        "occurred_at": "2026-12-18T17:33:52.292624Z",
+        "data": {
+          "id": "txn_01ma53f8fk2t0z4naa6d47jh7d",
+          "status": "billed",
+          "customer_id": "ctm_01ma53f7tdc67n28d1y92rectc",
+          "address_id": "add_01ma53f8426p2mtcxfyv1smem7",
+          "business_id": null,
+          "custom_data": {
+            "chargeproof_run_id": "cp_mxt9ozmx_34c7a6d8"
+          },
+          "currency_code": "USD",
+          "origin": "api",
+          "subscription_id": null,
+          "invoice_id": null,
+          "invoice_number": null,
+          "collection_mode": "manual",
+          "discount_id": null,
+          "billing_details": {
+            "payment_terms": {
+              "interval": "day",
+              "frequency": 30
+            },
+            "enable_checkout": false,
+            "purchase_order_number": null,
+            "additional_information": null
+          },
+          "billing_period": null,
+          "items": [
+            {
+              "price": {
+                "id": "pri_01ma53f765kedhvn2y3an3aa54",
+                "name": null,
+                "type": "standard",
+                "status": "active",
+                "quantity": {
+                  "maximum": 100,
+                  "minimum": 1
+                },
+                "tax_mode": "location",
+                "created_at": "2026-12-18T17:33:50.149Z",
+                "product_id": "pro_01ma53f63j5tw850n15yyxfak1",
+                "unit_price": {
+                  "amount": "1000",
+                  "currency_code": "USD"
+                },
+                "updated_at": "2026-12-18T17:33:50.149Z",
+                "custom_data": {
+                  "tier": "starter",
+                  "chargeproof_run_id": "cp_mxt9ozmx_34c7a6d8"
+                },
+                "description": "Chargeproof Starter Monthly",
+                "trial_period": null,
+                "billing_cycle": {
+                  "interval": "month",
+                  "frequency": 1
+                },
+                "unit_price_overrides": []
+              },
+              "quantity": 1,
+              "proration": null
+            }
+          ],
+          "details": {
+            "totals": {
+              "fee": null,
+              "tax": "89",
+              "total": "1089",
+              "credit": "0",
+              "balance": "1089",
+              "discount": "0",
+              "earnings": null,
+              "subtotal": "1000",
+              "grand_total": "1089",
+              "currency_code": "USD",
+              "grand_total_tax": "89",
+              "credit_to_balance": "0"
+            },
+            "line_items": [
+              {
+                "id": "txnitm_01ma53f8ps1b152fbmbpw2bt5r",
+                "totals": {
+                  "tax": "89",
+                  "total": "1089",
+                  "discount": "0",
+                  "subtotal": "1000"
+                },
+                "product": {
+                  "id": "pro_01ma53f63j5tw850n15yyxfak1",
+                  "name": "Chargeproof Out-of-Order (cp_mxt9ozmx_34c7a6d8)",
+                  "type": "standard",
+                  "status": "active",
+                  "image_url": null,
+                  "created_at": "2026-12-18T17:33:49.042Z",
+                  "updated_at": "2026-12-18T17:33:49.042Z",
+                  "custom_data": {
+                    "chargeproof_run_id": "cp_mxt9ozmx_34c7a6d8"
+                  },
+                  "description": null,
+                  "tax_category": "standard"
+                },
+                "price_id": "pri_01ma53f765kedhvn2y3an3aa54",
+                "quantity": 1,
+                "tax_rate": "0.08875",
+                "unit_totals": {
+                  "tax": "89",
+                  "total": "1089",
+                  "discount": "0",
+                  "subtotal": "1000"
+                }
+              }
+            ],
+            "payout_totals": null,
+            "tax_rates_used": [
+              {
+                "totals": {
+                  "tax": "89",
+                  "total": "1089",
+                  "discount": "0",
+                  "subtotal": "1000"
+                },
+                "tax_rate": "0.08875"
+              }
+            ],
+            "adjusted_totals": {
+              "fee": null,
+              "tax": "89",
+              "total": "1089",
+              "earnings": null,
+              "subtotal": "1000",
+              "grand_total": "1089",
+              "retained_fee": "0",
+              "currency_code": "USD",
+              "grand_total_tax": "89"
+            },
+            "adjusted_payout_totals": null
+          },
+          "payments": [],
+          "checkout": {
+            "url": null
+          },
+          "created_at": "2026-12-18T17:33:51.709055Z",
+          "updated_at": "2026-12-18T17:33:52.273937004Z",
+          "billed_at": "2026-12-18T17:33:52.038246341Z",
+          "revised_at": null,
+          "receipt_data": null
+        },
+        "notification_id": "ntf_01ychbjr372jpdb0c0b7qkzcn5"
+      }
+    },
+    {
+      "id": "evt_01ma53f997nhc33x6cm8y71wep",
+      "type": "transaction.billed",
+      "occurredAt": "2026-12-18T17:33:52.295163Z",
+      "payload": {
+        "event_id": "evt_01ma53f997nhc33x6cm8y71wep",
+        "event_type": "transaction.billed",
+        "occurred_at": "2026-12-18T17:33:52.295163Z",
+        "data": {
+          "id": "txn_01ma53f8fk2t0z4naa6d47jh7d",
+          "status": "billed",
+          "customer_id": "ctm_01ma53f7tdc67n28d1y92rectc",
+          "address_id": "add_01ma53f8426p2mtcxfyv1smem7",
+          "business_id": null,
+          "custom_data": {
+            "chargeproof_run_id": "cp_mxt9ozmx_34c7a6d8"
+          },
+          "currency_code": "USD",
+          "origin": "api",
+          "subscription_id": null,
+          "invoice_id": null,
+          "invoice_number": null,
+          "collection_mode": "manual",
+          "discount_id": null,
+          "billing_details": {
+            "payment_terms": {
+              "interval": "day",
+              "frequency": 30
+            },
+            "enable_checkout": false,
+            "purchase_order_number": null,
+            "additional_information": null
+          },
+          "billing_period": null,
+          "items": [
+            {
+              "price": {
+                "id": "pri_01ma53f765kedhvn2y3an3aa54",
+                "name": null,
+                "type": "standard",
+                "status": "active",
+                "quantity": {
+                  "maximum": 100,
+                  "minimum": 1
+                },
+                "tax_mode": "location",
+                "created_at": "2026-12-18T17:33:50.149Z",
+                "product_id": "pro_01ma53f63j5tw850n15yyxfak1",
+                "unit_price": {
+                  "amount": "1000",
+                  "currency_code": "USD"
+                },
+                "updated_at": "2026-12-18T17:33:50.149Z",
+                "custom_data": {
+                  "tier": "starter",
+                  "chargeproof_run_id": "cp_mxt9ozmx_34c7a6d8"
+                },
+                "description": "Chargeproof Starter Monthly",
+                "trial_period": null,
+                "billing_cycle": {
+                  "interval": "month",
+                  "frequency": 1
+                },
+                "unit_price_overrides": []
+              },
+              "quantity": 1,
+              "proration": null
+            }
+          ],
+          "details": {
+            "totals": {
+              "fee": null,
+              "tax": "89",
+              "total": "1089",
+              "credit": "0",
+              "balance": "1089",
+              "discount": "0",
+              "earnings": null,
+              "subtotal": "1000",
+              "grand_total": "1089",
+              "currency_code": "USD",
+              "grand_total_tax": "89",
+              "credit_to_balance": "0"
+            },
+            "line_items": [
+              {
+                "id": "txnitm_01ma53f8ps1b152fbmbpw2bt5r",
+                "totals": {
+                  "tax": "89",
+                  "total": "1089",
+                  "discount": "0",
+                  "subtotal": "1000"
+                },
+                "product": {
+                  "id": "pro_01ma53f63j5tw850n15yyxfak1",
+                  "name": "Chargeproof Out-of-Order (cp_mxt9ozmx_34c7a6d8)",
+                  "type": "standard",
+                  "status": "active",
+                  "image_url": null,
+                  "created_at": "2026-12-18T17:33:49.042Z",
+                  "updated_at": "2026-12-18T17:33:49.042Z",
+                  "custom_data": {
+                    "chargeproof_run_id": "cp_mxt9ozmx_34c7a6d8"
+                  },
+                  "description": null,
+                  "tax_category": "standard"
+                },
+                "price_id": "pri_01ma53f765kedhvn2y3an3aa54",
+                "quantity": 1,
+                "tax_rate": "0.08875",
+                "unit_totals": {
+                  "tax": "89",
+                  "total": "1089",
+                  "discount": "0",
+                  "subtotal": "1000"
+                }
+              }
+            ],
+            "payout_totals": null,
+            "tax_rates_used": [
+              {
+                "totals": {
+                  "tax": "89",
+                  "total": "1089",
+                  "discount": "0",
+                  "subtotal": "1000"
+                },
+                "tax_rate": "0.08875"
+              }
+            ],
+            "adjusted_totals": {
+              "fee": null,
+              "tax": "89",
+              "total": "1089",
+              "earnings": null,
+              "subtotal": "1000",
+              "grand_total": "1089",
+              "retained_fee": "0",
+              "currency_code": "USD",
+              "grand_total_tax": "89"
+            },
+            "adjusted_payout_totals": null
+          },
+          "payments": [],
+          "checkout": {
+            "url": null
+          },
+          "created_at": "2026-12-18T17:33:51.709055Z",
+          "updated_at": "2026-12-18T17:33:52.273937004Z",
+          "billed_at": "2026-12-18T17:33:52.038246341Z",
+          "revised_at": null,
+          "receipt_data": null
+        },
+        "notification_id": "ntf_018r92pz6h08d874caaw2p7px8"
+      }
+    },
+    {
+      "id": "evt_01ma53f9yffjg7rdregfazkx3c",
+      "type": "subscription.activated",
+      "occurredAt": "2026-12-18T17:33:52.975367Z",
+      "payload": {
+        "event_id": "evt_01ma53f9yffjg7rdregfazkx3c",
+        "event_type": "subscription.activated",
+        "occurred_at": "2026-12-18T17:33:52.975367Z",
+        "data": {
+          "id": "sub_01ma53f9mczy3y5agnd4gtyfgv",
+          "status": "active",
+          "customer_id": "ctm_01ma53f7tdc67n28d1y92rectc",
+          "address_id": "add_01ma53f8426p2mtcxfyv1smem7",
+          "business_id": null,
+          "currency_code": "USD",
+          "created_at": "2026-12-18T17:33:52.652Z",
+          "updated_at": "2026-12-18T17:33:52.652Z",
+          "started_at": "2026-12-18T17:33:52.647Z",
+          "first_billed_at": "2026-12-18T17:33:52.647Z",
+          "next_billed_at": "2027-01-18T17:33:52.647Z",
+          "paused_at": null,
+          "canceled_at": null,
+          "discount": null,
+          "collection_mode": "manual",
+          "billing_details": {
+            "payment_terms": {
+              "interval": "day",
+              "frequency": 30
+            },
+            "enable_checkout": false,
+            "purchase_order_number": null,
+            "additional_information": null
+          },
+          "current_billing_period": {
+            "ends_at": "2027-01-18T17:33:52.647Z",
+            "starts_at": "2026-12-18T17:33:52.647Z"
+          },
+          "billing_cycle": {
+            "interval": "month",
+            "frequency": 1
+          },
+          "scheduled_change": null,
+          "items": [
+            {
+              "price": {
+                "id": "pri_01ma53f765kedhvn2y3an3aa54",
+                "name": null,
+                "type": "standard",
+                "status": "active",
+                "quantity": {
+                  "maximum": 100,
+                  "minimum": 1
+                },
+                "tax_mode": "location",
+                "allowances": [],
+                "created_at": "2026-12-18T17:33:50.149Z",
+                "product_id": "pro_01ma53f63j5tw850n15yyxfak1",
+                "unit_price": {
+                  "amount": "1000",
+                  "currency_code": "USD"
+                },
+                "updated_at": "2026-12-18T17:33:50.149Z",
+                "custom_data": {
+                  "tier": "starter",
+                  "chargeproof_run_id": "cp_mxt9ozmx_34c7a6d8"
+                },
+                "description": "Chargeproof Starter Monthly",
+                "import_meta": null,
+                "trial_period": null,
+                "billing_cycle": {
+                  "interval": "month",
+                  "frequency": 1
+                },
+                "unit_price_overrides": []
+              },
+              "status": "active",
+              "product": {
+                "id": "pro_01ma53f63j5tw850n15yyxfak1",
+                "name": "Chargeproof Out-of-Order (cp_mxt9ozmx_34c7a6d8)",
+                "type": "standard",
+                "status": "active",
+                "image_url": null,
+                "created_at": "2026-12-18T17:33:49.042Z",
+                "updated_at": "2026-12-18T17:33:49.042Z",
+                "custom_data": {
+                  "chargeproof_run_id": "cp_mxt9ozmx_34c7a6d8"
+                },
+                "description": null,
+                "tax_category": "standard"
+              },
+              "quantity": 1,
+              "recurring": true,
+              "created_at": "2026-12-18T17:33:52.652Z",
+              "updated_at": "2026-12-18T17:33:52.652Z",
+              "trial_dates": null,
+              "next_billed_at": "2027-01-18T17:33:52.647Z",
+              "previously_billed_at": "2026-12-18T17:33:52.647Z"
+            }
+          ],
+          "custom_data": {
+            "chargeproof_run_id": "cp_mxt9ozmx_34c7a6d8"
+          },
+          "consent_requirements": [],
+          "import_meta": null
+        },
+        "notification_id": "ntf_0102h6ecw9ech40379n46cfp4r"
+      }
+    },
+    {
+      "id": "evt_01ma53f9yfhwyvsddfctzgfjp7",
+      "type": "subscription.created",
+      "occurredAt": "2026-12-18T17:33:52.975367Z",
+      "payload": {
+        "event_id": "evt_01ma53f9yfhwyvsddfctzgfjp7",
+        "event_type": "subscription.created",
+        "occurred_at": "2026-12-18T17:33:52.975367Z",
+        "data": {
+          "id": "sub_01ma53f9mczy3y5agnd4gtyfgv",
+          "status": "active",
+          "customer_id": "ctm_01ma53f7tdc67n28d1y92rectc",
+          "address_id": "add_01ma53f8426p2mtcxfyv1smem7",
+          "business_id": null,
+          "currency_code": "USD",
+          "created_at": "2026-12-18T17:33:52.652Z",
+          "updated_at": "2026-12-18T17:33:52.652Z",
+          "started_at": "2026-12-18T17:33:52.647Z",
+          "first_billed_at": "2026-12-18T17:33:52.647Z",
+          "next_billed_at": "2027-01-18T17:33:52.647Z",
+          "paused_at": null,
+          "canceled_at": null,
+          "discount": null,
+          "collection_mode": "manual",
+          "billing_details": {
+            "payment_terms": {
+              "interval": "day",
+              "frequency": 30
+            },
+            "enable_checkout": false,
+            "purchase_order_number": null,
+            "additional_information": null
+          },
+          "current_billing_period": {
+            "ends_at": "2027-01-18T17:33:52.647Z",
+            "starts_at": "2026-12-18T17:33:52.647Z"
+          },
+          "billing_cycle": {
+            "interval": "month",
+            "frequency": 1
+          },
+          "scheduled_change": null,
+          "items": [
+            {
+              "price": {
+                "id": "pri_01ma53f765kedhvn2y3an3aa54",
+                "name": null,
+                "type": "standard",
+                "status": "active",
+                "quantity": {
+                  "maximum": 100,
+                  "minimum": 1
+                },
+                "tax_mode": "location",
+                "allowances": [],
+                "created_at": "2026-12-18T17:33:50.149Z",
+                "product_id": "pro_01ma53f63j5tw850n15yyxfak1",
+                "unit_price": {
+                  "amount": "1000",
+                  "currency_code": "USD"
+                },
+                "updated_at": "2026-12-18T17:33:50.149Z",
+                "custom_data": {
+                  "tier": "starter",
+                  "chargeproof_run_id": "cp_mxt9ozmx_34c7a6d8"
+                },
+                "description": "Chargeproof Starter Monthly",
+                "import_meta": null,
+                "trial_period": null,
+                "billing_cycle": {
+                  "interval": "month",
+                  "frequency": 1
+                },
+                "unit_price_overrides": []
+              },
+              "status": "active",
+              "product": {
+                "id": "pro_01ma53f63j5tw850n15yyxfak1",
+                "name": "Chargeproof Out-of-Order (cp_mxt9ozmx_34c7a6d8)",
+                "type": "standard",
+                "status": "active",
+                "image_url": null,
+                "created_at": "2026-12-18T17:33:49.042Z",
+                "updated_at": "2026-12-18T17:33:49.042Z",
+                "custom_data": {
+                  "chargeproof_run_id": "cp_mxt9ozmx_34c7a6d8"
+                },
+                "description": null,
+                "tax_category": "standard"
+              },
+              "quantity": 1,
+              "recurring": true,
+              "created_at": "2026-12-18T17:33:52.652Z",
+              "updated_at": "2026-12-18T17:33:52.652Z",
+              "trial_dates": null,
+              "next_billed_at": "2027-01-18T17:33:52.647Z",
+              "previously_billed_at": "2026-12-18T17:33:52.647Z"
+            }
+          ],
+          "custom_data": {
+            "chargeproof_run_id": "cp_mxt9ozmx_34c7a6d8"
+          },
+          "consent_requirements": [],
+          "transaction_id": "txn_01ma53f8fk2t0z4naa6d47jh7d",
+          "import_meta": null
+        },
+        "notification_id": "ntf_01cn85wdbnge55prjf8wvmjhwd"
+      }
+    },
+    {
+      "id": "evt_01ma53faac9jb860k19tqmyfy7",
+      "type": "transaction.updated",
+      "occurredAt": "2026-12-18T17:33:53.356091Z",
+      "payload": {
+        "event_id": "evt_01ma53faac9jb860k19tqmyfy7",
+        "event_type": "transaction.updated",
+        "occurred_at": "2026-12-18T17:33:53.356091Z",
+        "data": {
+          "id": "txn_01ma53f8fk2t0z4naa6d47jh7d",
+          "status": "billed",
+          "customer_id": "ctm_01ma53f7tdc67n28d1y92rectc",
+          "address_id": "add_01ma53f8426p2mtcxfyv1smem7",
+          "business_id": null,
+          "custom_data": {
+            "chargeproof_run_id": "cp_mxt9ozmx_34c7a6d8"
+          },
+          "currency_code": "USD",
+          "origin": "api",
+          "subscription_id": null,
+          "invoice_id": "inv_01ma53f91gyz989whbssr85x86",
+          "invoice_number": "165386-10004",
+          "collection_mode": "manual",
+          "discount_id": null,
+          "billing_details": {
+            "payment_terms": {
+              "interval": "day",
+              "frequency": 30
+            },
+            "enable_checkout": false,
+            "purchase_order_number": null,
+            "additional_information": null
+          },
+          "billing_period": null,
+          "items": [
+            {
+              "price": {
+                "id": "pri_01ma53f765kedhvn2y3an3aa54",
+                "name": null,
+                "type": "standard",
+                "status": "active",
+                "quantity": {
+                  "maximum": 100,
+                  "minimum": 1
+                },
+                "tax_mode": "location",
+                "created_at": "2026-12-18T17:33:50.149Z",
+                "product_id": "pro_01ma53f63j5tw850n15yyxfak1",
+                "unit_price": {
+                  "amount": "1000",
+                  "currency_code": "USD"
+                },
+                "updated_at": "2026-12-18T17:33:50.149Z",
+                "custom_data": {
+                  "tier": "starter",
+                  "chargeproof_run_id": "cp_mxt9ozmx_34c7a6d8"
+                },
+                "description": "Chargeproof Starter Monthly",
+                "trial_period": null,
+                "billing_cycle": {
+                  "interval": "month",
+                  "frequency": 1
+                },
+                "unit_price_overrides": []
+              },
+              "quantity": 1,
+              "proration": null
+            }
+          ],
+          "details": {
+            "totals": {
+              "fee": null,
+              "tax": "89",
+              "total": "1089",
+              "credit": "0",
+              "balance": "1089",
+              "discount": "0",
+              "earnings": null,
+              "subtotal": "1000",
+              "grand_total": "1089",
+              "currency_code": "USD",
+              "grand_total_tax": "89",
+              "credit_to_balance": "0"
+            },
+            "line_items": [
+              {
+                "id": "txnitm_01ma53f8ps1b152fbmbpw2bt5r",
+                "totals": {
+                  "tax": "89",
+                  "total": "1089",
+                  "discount": "0",
+                  "subtotal": "1000"
+                },
+                "product": {
+                  "id": "pro_01ma53f63j5tw850n15yyxfak1",
+                  "name": "Chargeproof Out-of-Order (cp_mxt9ozmx_34c7a6d8)",
+                  "type": "standard",
+                  "status": "active",
+                  "image_url": null,
+                  "created_at": "2026-12-18T17:33:49.042Z",
+                  "updated_at": "2026-12-18T17:33:49.042Z",
+                  "custom_data": {
+                    "chargeproof_run_id": "cp_mxt9ozmx_34c7a6d8"
+                  },
+                  "description": null,
+                  "tax_category": "standard"
+                },
+                "price_id": "pri_01ma53f765kedhvn2y3an3aa54",
+                "quantity": 1,
+                "tax_rate": "0.08875",
+                "unit_totals": {
+                  "tax": "89",
+                  "total": "1089",
+                  "discount": "0",
+                  "subtotal": "1000"
+                }
+              }
+            ],
+            "payout_totals": null,
+            "tax_rates_used": [
+              {
+                "totals": {
+                  "tax": "89",
+                  "total": "1089",
+                  "discount": "0",
+                  "subtotal": "1000"
+                },
+                "tax_rate": "0.08875"
+              }
+            ],
+            "adjusted_totals": {
+              "fee": null,
+              "tax": "89",
+              "total": "1089",
+              "earnings": null,
+              "subtotal": "1000",
+              "grand_total": "1089",
+              "retained_fee": "0",
+              "currency_code": "USD",
+              "grand_total_tax": "89"
+            },
+            "adjusted_payout_totals": null
+          },
+          "payments": [],
+          "checkout": {
+            "url": null
+          },
+          "created_at": "2026-12-18T17:33:51.709055Z",
+          "updated_at": "2026-12-18T17:33:53.349598439Z",
+          "billed_at": "2026-12-18T17:33:52.038246Z",
+          "revised_at": null,
+          "receipt_data": null
+        },
+        "notification_id": "ntf_018g3kj490sanqeehej5qx5scv"
+      }
+    },
+    {
+      "id": "evt_01ma53fc7cbf89m7zjasx0zf24",
+      "type": "subscription.updated",
+      "occurredAt": "2026-12-18T17:33:55.308675Z",
+      "payload": {
+        "event_id": "evt_01ma53fc7cbf89m7zjasx0zf24",
+        "event_type": "subscription.updated",
+        "occurred_at": "2026-12-18T17:33:55.308675Z",
+        "data": {
+          "id": "sub_01ma53f9mczy3y5agnd4gtyfgv",
+          "status": "active",
+          "customer_id": "ctm_01ma53f7tdc67n28d1y92rectc",
+          "address_id": "add_01ma53f8426p2mtcxfyv1smem7",
+          "business_id": null,
+          "currency_code": "USD",
+          "created_at": "2026-12-18T17:33:52.652Z",
+          "updated_at": "2026-12-18T17:33:54.962Z",
+          "started_at": "2026-12-18T17:33:52.647Z",
+          "first_billed_at": "2026-12-18T17:33:52.647Z",
+          "next_billed_at": "2027-01-18T17:33:52.647Z",
+          "paused_at": null,
+          "canceled_at": null,
+          "discount": null,
+          "collection_mode": "manual",
+          "billing_details": {
+            "payment_terms": {
+              "interval": "day",
+              "frequency": 30
+            },
+            "enable_checkout": false,
+            "purchase_order_number": null,
+            "additional_information": null
+          },
+          "current_billing_period": {
+            "ends_at": "2027-01-18T17:33:52.647Z",
+            "starts_at": "2026-12-18T17:33:52.647Z"
+          },
+          "billing_cycle": {
+            "interval": "month",
+            "frequency": 1
+          },
+          "scheduled_change": null,
+          "items": [
+            {
+              "price": {
+                "id": "pri_01ma53f7g8p5g64w5zs6j4r1yy",
+                "name": null,
+                "type": "standard",
+                "status": "active",
+                "quantity": {
+                  "maximum": 100,
+                  "minimum": 1
+                },
+                "tax_mode": "location",
+                "allowances": [],
+                "created_at": "2026-12-18T17:33:50.472Z",
+                "product_id": "pro_01ma53f63j5tw850n15yyxfak1",
+                "unit_price": {
+                  "amount": "3000",
+                  "currency_code": "USD"
+                },
+                "updated_at": "2026-12-18T17:33:50.472Z",
+                "custom_data": {
+                  "tier": "pro",
+                  "chargeproof_run_id": "cp_mxt9ozmx_34c7a6d8"
+                },
+                "description": "Chargeproof Pro Monthly",
+                "import_meta": null,
+                "trial_period": null,
+                "billing_cycle": {
+                  "interval": "month",
+                  "frequency": 1
+                },
+                "unit_price_overrides": []
+              },
+              "status": "active",
+              "product": {
+                "id": "pro_01ma53f63j5tw850n15yyxfak1",
+                "name": "Chargeproof Out-of-Order (cp_mxt9ozmx_34c7a6d8)",
+                "type": "standard",
+                "status": "active",
+                "image_url": null,
+                "created_at": "2026-12-18T17:33:49.042Z",
+                "updated_at": "2026-12-18T17:33:49.042Z",
+                "custom_data": {
+                  "chargeproof_run_id": "cp_mxt9ozmx_34c7a6d8"
+                },
+                "description": null,
+                "tax_category": "standard"
+              },
+              "quantity": 1,
+              "recurring": true,
+              "created_at": "2026-12-18T17:33:54.96Z",
+              "updated_at": "2026-12-18T17:33:54.96Z",
+              "trial_dates": null,
+              "next_billed_at": "2027-01-18T17:33:52.647Z",
+              "previously_billed_at": null
+            }
+          ],
+          "custom_data": {
+            "tier": "pro",
+            "chargeproof_run_id": "cp_mxt9ozmx_34c7a6d8"
+          },
+          "consent_requirements": [],
+          "import_meta": null
+        },
+        "notification_id": "ntf_01k631kwyxdd5129rxzh7bq43g"
+      }
+    }
+  ]
+}

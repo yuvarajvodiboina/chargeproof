@@ -19,12 +19,14 @@ export const PADDLE_SIMULATION_SINK_URL = "https://chargeproof-sink.invalid/webh
 export const PADDLE_SDK_TOLERANCE_SECONDS = 5;
 
 export const PADDLE_DUNNING_CHECKOUT_INSTRUCTIONS = `Dunning requires two automatically-collected Paddle Sandbox subscriptions (so renewal simulations match the real entities):
-  1. In Paddle Sandbox Dashboard (https://sandbox-vendors.paddle.com), create or pick a Product with a recurring Price (e.g. Monthly $20).
-  2. Open a Paddle Sandbox Checkout for that price (via Catalog -> Prices -> Checkout link, or your local app's checkout button).
-  3. Complete Checkout #1 with Paddle's test card (4242 4242 4242 4242, any future expiry, any 3-digit CVC) -> copy Subscription A ID (sub_...).
-  4. Complete Checkout #2 with the same test card -> copy Subscription B ID (sub_...).
-  5. Run:
-       chargeproof record dunning --subscription-a <sub_A> --subscription-b <sub_B>
+  1. In Paddle Sandbox Dashboard (https://sandbox-vendors.paddle.com), go to Developer tools -> Authentication -> Client-side tokens, click "Generate client-side token", and copy the test_... token.
+     (Also ensure Checkout -> Checkout settings -> Default payment link is set to any valid URL, and checkoutPriceId in examples/nextjs-demo/.chargeproof.json is set to a recurring pri_... from Catalog -> Products.)
+  2. Add PADDLE_SANDBOX_CLIENT_TOKEN=test_... to .env in the project root.
+  3. Start the demo app: pnpm demo
+  4. Open http://localhost:3000/checkout, click "Open Sandbox Checkout", pay with 4242 4242 4242 4242 (any future expiry, any 3-digit CVC, any postal code), and copy the resulting sub_... ID (Subscription A).
+  5. Click "Open Sandbox Checkout" a second time, pay with 4242 4242 4242 4242, and copy the second sub_... ID (Subscription B).
+  6. Run:
+       pnpm chargeproof record dunning --subscription-a <sub_A> --subscription-b <sub_B>
 
 WARNING: Subscription B will be CANCELED FOR REAL in Paddle Sandbox so live re-fetching matches the terminal dunning state.
 Re-recording Dunning later requires one new sandbox checkout for B; Subscription A stays active and can be reused indefinitely.`;

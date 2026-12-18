@@ -88,4 +88,35 @@ describe("loadConfig", () => {
 
     expect(() => loadConfig(configPath)).toThrow(/environment variable name/i);
   });
+
+  it("accepts a valid Paddle checkoutPriceId and rejects non-pri_ values", () => {
+    const dir = createTempDir();
+    const validPath = path.join(dir, "valid.chargeproof.json");
+    writeFileSync(
+      validPath,
+      JSON.stringify({
+        provider: "paddle",
+        endpoint: "http://localhost:3000/api/webhooks/fixed",
+        webhookSecretEnv: "PADDLE_WEBHOOK_SECRET",
+        checkoutPriceId: "pri_01ma53exq6kftwt02bkx3a3nj5",
+        database: { dialect: "sqlite", path: "./demo.sqlite" },
+      }),
+      "utf8",
+    );
+    expect(loadConfig(validPath).config.checkoutPriceId).toBe("pri_01ma53exq6kftwt02bkx3a3nj5");
+
+    const invalidPath = path.join(dir, "invalid.chargeproof.json");
+    writeFileSync(
+      invalidPath,
+      JSON.stringify({
+        provider: "paddle",
+        endpoint: "http://localhost:3000/api/webhooks/fixed",
+        webhookSecretEnv: "PADDLE_WEBHOOK_SECRET",
+        checkoutPriceId: "price_not_paddle",
+        database: { dialect: "sqlite", path: "./demo.sqlite" },
+      }),
+      "utf8",
+    );
+    expect(() => loadConfig(invalidPath)).toThrow(/pri_/i);
+  });
 });

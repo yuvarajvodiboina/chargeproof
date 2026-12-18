@@ -1,0 +1,12 @@
+{
+  "provider": "paddle",
+  "endpoint": "http://localhost:3000/api/webhooks/fixed",
+  "webhookSecretEnv": "PADDLE_WEBHOOK_SECRET",
+  "checkoutPriceId": "pri_01ma53exq6kftwt02bkx3a3nj5",
+  "recordingsDir": "../../.chargeproof/recordings",
+  "database": {
+    "dialect": "sqlite",
+    "path": "./chargeproof-demo.sqlite"
+  },
+  "scenarios": {}
+}

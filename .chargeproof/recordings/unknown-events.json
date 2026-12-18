@@ -1,0 +1,88 @@
+{
+  "schemaVersion": 1,
+  "provider": "paddle",
+  "scenario": "unknown-events",
+  "recordedAt": "2026-12-18T17:34:00.468Z",
+  "apiVersion": "1",
+  "mode": "sandbox",
+  "metadata": {
+    "recorderVersion": "0.1.0",
+    "runId": "cp_mxt9p8no_9bc6946e",
+    "synthetic": true,
+    "synthesizedFields": [],
+    "testClockIds": [],
+    "simulationIds": [],
+    "objects": {},
+    "expectedFinalState": {},
+    "notes": "Synthetic unmapped Paddle-shaped event types injected by Chargeproof (every other scenario uses real Paddle sandbox payloads only)."
+  },
+  "snapshots": {},
+  "events": [
+    {
+      "id": "evt_01cpunk72daab2c86459fdd78",
+      "type": "chargeproof.synthetic.unknown_v2",
+      "occurredAt": "2025-12-17T08:25:35.000Z",
+      "synthetic": true,
+      "payload": {
+        "event_id": "evt_01cpunk72daab2c86459fdd78",
+        "event_type": "chargeproof.synthetic.unknown_v2",
+        "occurred_at": "2025-12-17T08:25:35.000Z",
+        "notification_id": "ntf_01htws12096ma964re72cj29n0",
+        "data": {
+          "id": "cpunk_013fe1be4e3280af9c0078d6",
+          "status": "active",
+          "created_at": "2025-12-17T08:25:35.000Z",
+          "updated_at": "2025-12-17T08:25:35.000Z",
+          "custom_data": {
+            "chargeproof_scenario": "unknown-events",
+            "chargeproof_synthetic": "true"
+          }
+        }
+      }
+    },
+    {
+      "id": "evt_01cpunk0d9708440f2fc88706",
+      "type": "adjustment.chargeproof_test",
+      "occurredAt": "2025-12-17T08:25:36.000Z",
+      "synthetic": true,
+      "payload": {
+        "event_id": "evt_01cpunk0d9708440f2fc88706",
+        "event_type": "adjustment.chargeproof_test",
+        "occurred_at": "2025-12-17T08:25:36.000Z",
+        "notification_id": "ntf_015mg69087s43azqse1bn08q2x",
+        "data": {
+          "id": "adj_012cd77ccf5173090d8e983e",
+          "status": "active",
+          "created_at": "2025-12-17T08:25:36.000Z",
+          "updated_at": "2025-12-17T08:25:36.000Z",
+          "custom_data": {
+            "chargeproof_scenario": "unknown-events",
+            "chargeproof_synthetic": "true"
+          }
+        }
+      }
+    },
+    {
+      "id": "evt_01cpunka5354dbddb8234484b",
+      "type": "payout.chargeproof_test",
+      "occurredAt": "2025-12-17T08:25:37.000Z",
+      "synthetic": true,
+      "payload": {
+        "event_id": "evt_01cpunka5354dbddb8234484b",
+        "event_type": "payout.chargeproof_test",
+        "occurred_at": "2025-12-17T08:25:37.000Z",
+        "notification_id": "ntf_01ctf412yk9jv01tqw4239r0qp",
+        "data": {
+          "id": "pay_0113a8aeb1ed16f16ef1231c",
+          "status": "active",
+          "created_at": "2025-12-17T08:25:37.000Z",
+          "updated_at": "2025-12-17T08:25:37.000Z",
+          "custom_data": {
+            "chargeproof_scenario": "unknown-events",
+            "chargeproof_synthetic": "true"
+          }
+        }
+      }
+    }
+  ]
+}
