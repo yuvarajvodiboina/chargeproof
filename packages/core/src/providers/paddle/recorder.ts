@@ -97,25 +97,47 @@ async function pollSimulationRunForEvents(input: {
 
   while (true) {
     const run = await input.paddle.getSimulationRun(input.simulationId, input.runId);
-    const events = await input.paddle.listSimulationRunEvents(input.simulationId, input.runId);
+    let events = await input.paddle.listSimulationRunEvents(input.simulationId, input.runId);
+
+    const runFinished = run["status"] === "completed" || run["status"] === "canceled";
+
+    if (runFinished && input.paddle.getSimulationRunEvent) {
+      const hydrated: PaddleRawSimulationRunEvent[] = [];
+      for (const evt of events) {
+        const hasBody =
+          typeof evt.request?.body === "string" && evt.request.body.trim().length > 0;
+        if (!hasBody && evt.status !== "pending") {
+          hydrated.push(
+            await input.paddle.getSimulationRunEvent(input.simulationId, input.runId, evt.id),
+          );
+        } else {
+          hydrated.push(evt);
+        }
+      }
+      events = hydrated;
+    }
 
     const readyBodies = events.filter(
       (evt) => typeof evt.request?.body === "string" && evt.request.body.trim().length > 0,
     );
 
-    if (
-      (run["status"] === "completed" || run["status"] === "canceled") &&
-      readyBodies.length > 0
-    ) {
-      return readyBodies;
-    }
-
-    if (Date.now() >= deadline) {
+    if (runFinished) {
       if (readyBodies.length > 0) {
         return readyBodies;
       }
+      const statusSummary = events.map((e) => `${e.event_type}:${e.status}`).join(", ");
       throw new Error(
-        `Timed out after ${input.timeoutMs}ms waiting for Paddle simulation run "${input.runId}" events with request.body (status: ${String(run["status"])}, events: ${events.length}).`,
+        `Paddle simulation run "${input.runId}" finished with status "${String(run["status"])}" and ${events.length} event(s) (${statusSummary}), but none exposed request.body.`,
+      );
+    }
+
+    if (Date.now() >= deadline) {
+      const allTerminal = events.length > 0 && events.every((e) => e.status !== "pending");
+      if (allTerminal && readyBodies.length > 0) {
+        return readyBodies;
+      }
+      throw new Error(
+        `Timed out after ${input.timeoutMs}ms waiting for Paddle simulation run "${input.runId}" to complete (status: ${String(run["status"])}, events: ${events.length}, with request.body: ${readyBodies.length}).`,
       );
     }
 
@@ -315,6 +337,7 @@ export async function recordPaddleScenario(
 
   const pollIntervalMs = options.pollIntervalMs ?? 1500;
   const pollTimeoutMs = options.pollTimeoutMs ?? 30_000;
+  const simulationTimeoutMs = options.pollTimeoutMs ?? 90_000;
 
   try {
     try {
@@ -380,7 +403,7 @@ export async function recordPaddleScenario(
         log(`Running Paddle subscription_renewal simulation (recovered) for Subscription A (${subA.id})...`);
         const simA = await paddle.createSimulation({
           notification_setting_id: setting.id,
-          name: `chargeproof-${runId}-dunning-sub-a-recovered`,
+          name: `cp-${runId.slice(-12)}-dunning-a`,
           type: "subscription_renewal",
           config: {
             subscription_renewal: {
@@ -396,14 +419,14 @@ export async function recordPaddleScenario(
           simulationId: simA.id,
           runId: runA.id,
           pollIntervalMs,
-          timeoutMs: pollTimeoutMs,
+          timeoutMs: simulationTimeoutMs,
         });
 
         // --- Sub B: renewal failure -> dunning exhausted -> subscription_canceled ---
         log(`Running Paddle subscription_renewal simulation (failed -> canceled) for Subscription B (${subB.id})...`);
         const simB = await paddle.createSimulation({
           notification_setting_id: setting.id,
-          name: `chargeproof-${runId}-dunning-sub-b-canceled`,
+          name: `cp-${runId.slice(-12)}-dunning-b`,
           type: "subscription_renewal",
           config: {
             subscription_renewal: {
@@ -422,7 +445,7 @@ export async function recordPaddleScenario(
           simulationId: simB.id,
           runId: runB.id,
           pollIntervalMs,
-          timeoutMs: pollTimeoutMs,
+          timeoutMs: simulationTimeoutMs,
         });
 
         // Cancel Sub B FOR REAL so live GET /subscriptions/{subB} matches the simulated terminal cancellation!

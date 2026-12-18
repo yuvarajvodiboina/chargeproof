@@ -112,6 +112,11 @@ export interface PaddleApiClient {
     simulationId: string,
     runId: string,
   ): Promise<PaddleRawSimulationRunEvent[]>;
+  getSimulationRunEvent?(
+    simulationId: string,
+    runId: string,
+    eventId: string,
+  ): Promise<PaddleRawSimulationRunEvent>;
 }
 
 const MAX_RETRIES = 3;
@@ -380,7 +385,18 @@ export class PaddleSandboxClient implements PaddleApiClient {
   ): Promise<PaddleRawSimulationRunEvent[]> {
     return this.requestData(
       "GET",
-      `/simulations/${encodeURIComponent(simulationId)}/runs/${encodeURIComponent(runId)}/events`,
+      `/simulations/${encodeURIComponent(simulationId)}/runs/${encodeURIComponent(runId)}/events?per_page=200`,
+    );
+  }
+
+  getSimulationRunEvent(
+    simulationId: string,
+    runId: string,
+    eventId: string,
+  ): Promise<PaddleRawSimulationRunEvent> {
+    return this.requestData(
+      "GET",
+      `/simulations/${encodeURIComponent(simulationId)}/runs/${encodeURIComponent(runId)}/events/${encodeURIComponent(eventId)}`,
     );
   }
 }

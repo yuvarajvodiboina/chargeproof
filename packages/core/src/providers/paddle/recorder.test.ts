@@ -196,6 +196,11 @@ function createMockPaddle(options: { failSimulationRun?: boolean } = {}): MockPa
       [...entities.values()].filter((e) => e.id.startsWith("ntfset_")),
     ),
     createSimulation: vi.fn(async (body) => {
+      if (typeof body["name"] === "string" && body["name"].length > 50) {
+        throw new Error(
+          `Paddle API error (HTTP 400) [invalid_field]: name must not be greater than 50 characters (got ${body["name"].length}).`,
+        );
+      }
       simulationConfigs.push(body);
       const obj: PaddleRawEntity = { id: nextId("ntfsim"), ...body };
       entities.set(obj.id, obj);
@@ -214,8 +219,8 @@ function createMockPaddle(options: { failSimulationRun?: boolean } = {}): MockPa
       const sub = entities.get(subId)!;
 
       const makeSimEvt = (eventType: string, statusOverride: string): PaddleRawSimulationRunEvent => {
-        const evtId = nextId("evt");
-        const ntfId = nextId("ntf"); // Real simulation payloads include a real notification_id!
+        const evtId = nextId("ntfsimevt");
+        const ntfId = nextId("ntfsimntf"); // Real Paddle simulation payloads use ntfsimevt_ and ntfsimntf_ IDs.
         const occurredAt = new Date(1_765_909_000_000 + seq * 1000).toISOString();
         const wireBody = JSON.stringify({
           event_id: evtId,
@@ -228,7 +233,7 @@ function createMockPaddle(options: { failSimulationRun?: boolean } = {}): MockPa
           },
         });
         return {
-          id: nextId("ntfsimevt"),
+          id: evtId,
           status: "failed", // Even when delivery to chargeproof-sink.invalid fails, request.body is populated!
           event_type: eventType,
           request: { body: wireBody },
