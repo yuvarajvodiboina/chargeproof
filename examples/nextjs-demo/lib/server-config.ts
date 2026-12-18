@@ -15,7 +15,8 @@ export interface DemoCheckoutConfig {
  * `process.loadEnvFile()`. Existing `process.env` keys take precedence.
  */
 export function ensureRootEnvLoaded(): void {
-  if (typeof process.loadEnvFile !== "function") {
+  // Never load host .env files during offline replay mode (keeps E2E/CI hermetically isolated).
+  if (process.env["CHARGEPROOF_PADDLE_API_URL"] || typeof process.loadEnvFile !== "function") {
     return;
   }
 

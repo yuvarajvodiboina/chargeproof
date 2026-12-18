@@ -2,7 +2,11 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 
 const rootEnvPath = path.resolve(import.meta.dirname, "../../.env");
-if (existsSync(rootEnvPath) && typeof process.loadEnvFile === "function") {
+if (
+  !process.env["CHARGEPROOF_PADDLE_API_URL"] &&
+  existsSync(rootEnvPath) &&
+  typeof process.loadEnvFile === "function"
+) {
   try {
     process.loadEnvFile(rootEnvPath);
   } catch {
@@ -12,7 +16,7 @@ if (existsSync(rootEnvPath) && typeof process.loadEnvFile === "function") {
 
 /** @type {import("next").NextConfig} */
 const nextConfig = {
-  serverExternalPackages: ["@chargeproof/core"],
+  serverExternalPackages: ["@chargeproof/core", "drizzle-orm", "@paddle/paddle-node-sdk"],
 };
 
 export default nextConfig;

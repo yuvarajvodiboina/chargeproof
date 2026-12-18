@@ -47,6 +47,7 @@ export * from "./cleanup.js";
 export * from "./constants.js";
 export * from "./guard.js";
 export * from "./http-client.js";
+export * from "./mock-server.js";
 export * from "./notification-id.js";
 export * from "./poller.js";
 export * from "./recorder.js";

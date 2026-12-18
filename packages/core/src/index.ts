@@ -47,6 +47,7 @@ export {
   capturePaddleFinalSnapshots,
   CHARGEPROOF_PADDLE_PREFIX,
   collectPaddleIdsFromValue,
+  DEFAULT_PADDLE_MOCK_PORT,
   deleteChargeproofNotificationSettings,
   ensurePaddleNotificationId,
   formatPaddleApiError,
@@ -68,6 +69,7 @@ export {
   preparePaddleDelivery,
   recordPaddleScenario,
   signPaddlePayload,
+  startPaddleOfflineMock,
   synthesizePaddleNotificationId,
   UnsafePaddleKeyError,
   type CapturePaddleSnapshotsInput,
@@ -76,6 +78,8 @@ export {
   type PaddleApiClient,
   type PaddleClientOptionsInput,
   type PaddleExpectedEventMatcher,
+  type PaddleMockRequestLogEntry,
+  type PaddleOfflineMockServer,
   type PaddleRawEntity,
   type PaddleRawEvent,
   type PaddleRawSimulationRunEvent,
@@ -83,6 +87,7 @@ export {
   type PollPaddleEventsResult,
   type RecordPaddleScenarioOptions,
   type SignPaddlePayloadInput,
+  type StartPaddleOfflineMockOptions,
 } from "./providers/paddle/index.js";
 
 // Experimental provider: Stripe (not yet verified against a live Stripe sandbox)
@@ -310,6 +315,12 @@ export {
   matchesExpectation,
   type EvaluateAssertionOptions,
 } from "./assertions/evaluator.js";
+
+export {
+  startConfiguredAppProcess,
+  type ManagedAppProcess,
+  type StartAppProcessOptions,
+} from "./runner/app-process.js";
 
 export {
   runScenario,

@@ -1,6 +1,6 @@
 import { formatPaddleApiError, PaddleSandboxClient } from "@chargeproof/core";
 import { NextResponse } from "next/server";
-import { ensureRootEnvLoaded } from "@/lib/server-config";
+import { ensureRootEnvLoaded } from "../../../../lib/server-config";
 
 export const dynamic = "force-dynamic";
 

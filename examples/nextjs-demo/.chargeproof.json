@@ -2,11 +2,121 @@
   "provider": "paddle",
   "endpoint": "http://localhost:3000/api/webhooks/fixed",
   "webhookSecretEnv": "PADDLE_WEBHOOK_SECRET",
+  "apiVersion": "1",
   "checkoutPriceId": "pri_01ma53exq6kftwt02bkx3a3nj5",
   "recordingsDir": "../../.chargeproof/recordings",
+  "latencyBudgetMs": 5000,
+  "settleTimeoutMs": 1500,
+  "pollIntervalMs": 50,
+  "offlineMock": {
+    "port": 14380
+  },
+  "app": {
+    "command": "pnpm build && pnpm start",
+    "readyUrl": "http://localhost:3000/checkout",
+    "readyTimeoutMs": 60000
+  },
   "database": {
     "dialect": "sqlite",
     "path": "./chargeproof-demo.sqlite"
   },
-  "scenarios": {}
+  "reset": {
+    "kind": "sql",
+    "statements": [
+      "CREATE TABLE IF NOT EXISTS subscriptions (id TEXT PRIMARY KEY, customer_id TEXT NOT NULL, status TEXT NOT NULL, price_id TEXT NOT NULL, has_access INTEGER NOT NULL, updated_at TEXT NOT NULL)",
+      "CREATE TABLE IF NOT EXISTS credits (id INTEGER PRIMARY KEY AUTOINCREMENT, customer_id TEXT NOT NULL, transaction_id TEXT NOT NULL, subscription_id TEXT, amount INTEGER NOT NULL DEFAULT 1, event_id TEXT NOT NULL, created_at TEXT NOT NULL)",
+      "CREATE TABLE IF NOT EXISTS processed_events (event_id TEXT PRIMARY KEY, event_type TEXT NOT NULL, processed_at TEXT NOT NULL)",
+      "DELETE FROM credits",
+      "DELETE FROM subscriptions",
+      "DELETE FROM processed_events"
+    ]
+  },
+  "scenarios": {
+    "duplicate-storm": {
+      "enabled": true,
+      "assertions": [
+        {
+          "name": "exactly one credit granted despite 5x concurrent duplicate deliveries",
+          "query": "SELECT count(*) AS n FROM credits WHERE customer_id = {{customer.id}}",
+          "expect": { "n": 1 }
+        }
+      ]
+    },
+    "out-of-order": {
+      "enabled": true,
+      "assertions": [
+        {
+          "name": "final subscription matches canonical upgraded Pro price and active access",
+          "query": "SELECT status, price_id, has_access FROM subscriptions WHERE id = {{subscription.id}}",
+          "expect": {
+            "status": "{{expected.subscriptionStatus}}",
+            "price_id": "{{expected.priceId}}",
+            "has_access": 1
+          }
+        }
+      ]
+    },
+    "dunning": {
+      "enabled": true,
+      "assertions": [
+        {
+          "name": "recovered subscription A keeps active access",
+          "query": "SELECT status, has_access FROM subscriptions WHERE id = {{subscriptionA.id}}",
+          "expect": {
+            "status": "active",
+            "has_access": 1
+          }
+        },
+        {
+          "name": "dunning-exhausted subscription B revokes access on cancellation",
+          "query": "SELECT status, has_access FROM subscriptions WHERE id = {{subscriptionB.id}}",
+          "expect": {
+            "status": "canceled",
+            "has_access": 0
+          }
+        },
+        {
+          "name": "same customer retains two independent subscription rows",
+          "query": "SELECT count(*) AS n FROM subscriptions WHERE customer_id = {{customerA.id}}",
+          "expect": { "n": 2 }
+        }
+      ]
+    },
+    "tampered-signature": {
+      "enabled": true,
+      "assertions": [
+        {
+          "name": "database remains untouched after tampered signature",
+          "mode": "invariant",
+          "holdMs": 150,
+          "query": "SELECT (SELECT count(*) FROM subscriptions) + (SELECT count(*) FROM credits) + (SELECT count(*) FROM processed_events) AS total_rows",
+          "expect": { "total_rows": 0 }
+        }
+      ]
+    },
+    "replay-attack": {
+      "enabled": true,
+      "assertions": [
+        {
+          "name": "database remains untouched after stale replay timestamp",
+          "mode": "invariant",
+          "holdMs": 150,
+          "query": "SELECT (SELECT count(*) FROM subscriptions) + (SELECT count(*) FROM credits) + (SELECT count(*) FROM processed_events) AS total_rows",
+          "expect": { "total_rows": 0 }
+        }
+      ]
+    },
+    "unknown-events": {
+      "enabled": true,
+      "assertions": [
+        {
+          "name": "database remains untouched after unmapped event types",
+          "mode": "invariant",
+          "holdMs": 150,
+          "query": "SELECT (SELECT count(*) FROM subscriptions) + (SELECT count(*) FROM credits) + (SELECT count(*) FROM processed_events) AS total_rows",
+          "expect": { "total_rows": 0 }
+        }
+      ]
+    }
+  }
 }

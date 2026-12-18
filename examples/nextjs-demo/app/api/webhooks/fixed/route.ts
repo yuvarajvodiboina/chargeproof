@@ -1,0 +1,183 @@
+import { EventName } from "@paddle/paddle-node-sdk";
+import { NextResponse } from "next/server";
+import {
+  credits,
+  getDemoDb,
+  processedEvents,
+  statusToHasAccess,
+  subscriptions,
+} from "../../../../lib/db";
+import { getPaddleClient, getWebhookSecret } from "../../../../lib/paddle";
+
+export const dynamic = "force-dynamic";
+
+interface SubscriptionPayloadLike {
+  id?: string;
+}
+
+interface TransactionPayloadLike {
+  id?: string;
+  customerId?: string | null;
+  subscriptionId?: string | null;
+}
+
+const SUBSCRIPTION_EVENTS = new Set<string>([
+  EventName.SubscriptionCreated,
+  EventName.SubscriptionActivated,
+  EventName.SubscriptionUpdated,
+  EventName.SubscriptionPastDue,
+  EventName.SubscriptionCanceled,
+  EventName.SubscriptionPaused,
+]);
+
+const TRANSACTION_EVENTS = new Set<string>([
+  EventName.TransactionBilled,
+  EventName.TransactionPaid,
+  EventName.TransactionCompleted,
+  EventName.TransactionPastDue,
+  EventName.TransactionPaymentFailed,
+]);
+
+const HANDLED_EVENTS = new Set<string>([...SUBSCRIPTION_EVENTS, ...TRANSACTION_EVENTS]);
+
+/**
+ * Production-grade Paddle Billing webhook handler:
+ *   1. Reads exact raw UTF-8 body via `await req.text()` and verifies `Paddle-Signature`.
+ *   2. Ignores unmapped event types fast (200 OK, zero DB writes).
+ *   3. Inserts `event_id` into `processed_events` (`ON CONFLICT DO NOTHING`) and applies
+ *      credit grants inside the SAME synchronous SQLite transaction (`BEGIN IMMEDIATE`).
+ *   4. Re-syncs subscription state from Paddle via `GET /subscriptions/{id}` keyed strictly
+ *      by subscription ID (never listing a customer's subscriptions), so out-of-order events
+ *      converge to canonical truth and multi-subscription customers remain isolated.
+ */
+export async function POST(req: Request): Promise<Response> {
+  // IMPORTANT: Always read the exact raw UTF-8 body via `await req.text()`.
+  // Calling `await req.json()` and re-serializing with `JSON.stringify()` alters whitespace,
+  // key ordering, or Unicode escaping and breaks Paddle-Signature HMAC-SHA256 verification.
+  const rawBody = await req.text();
+  const signature = req.headers.get("paddle-signature");
+
+  if (!signature) {
+    return NextResponse.json({ error: "Missing Paddle-Signature header" }, { status: 400 });
+  }
+
+  const paddle = getPaddleClient();
+  let event;
+  try {
+    event = await paddle.webhooks.unmarshal(rawBody, getWebhookSecret(), signature);
+  } catch (error) {
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : "Invalid webhook signature" },
+      { status: 400 },
+    );
+  }
+
+  // Return 200 quickly for unmapped/unknown event types without modifying the database.
+  if (!HANDLED_EVENTS.has(event.eventType)) {
+    return NextResponse.json({ received: true, ignored: true, handler: "fixed" }, { status: 200 });
+  }
+
+  const db = getDemoDb();
+  const now = new Date().toISOString();
+
+  // Atomically claim `event_id` in `processed_events` (UNIQUE primary key) AND apply
+  // credit side-effects inside the SAME synchronous SQLite transaction.
+  const claimedFirstDelivery = db.transaction(
+    (tx) => {
+      const inserted = tx
+        .insert(processedEvents)
+        .values({
+          eventId: event.eventId,
+          eventType: event.eventType,
+          processedAt: now,
+        })
+        .onConflictDoNothing({ target: processedEvents.eventId })
+        .returning({ eventId: processedEvents.eventId })
+        .get();
+
+      if (!inserted) {
+        return false;
+      }
+
+      if (
+        event.eventType === EventName.TransactionBilled ||
+        event.eventType === EventName.TransactionPaid
+      ) {
+        const txn = event.data as TransactionPayloadLike;
+        if (txn.id && txn.customerId) {
+          tx.insert(credits)
+            .values({
+              customerId: txn.customerId,
+              transactionId: txn.id,
+              subscriptionId: txn.subscriptionId ?? null,
+              amount: 1,
+              eventId: event.eventId,
+              createdAt: now,
+            })
+            .run();
+        }
+      }
+
+      return true;
+    },
+    { behavior: "immediate" },
+  );
+
+  if (!claimedFirstDelivery) {
+    return NextResponse.json(
+      { received: true, duplicate: true, handler: "fixed" },
+      { status: 200 },
+    );
+  }
+
+  // Resolve the affected subscription ID and re-fetch its canonical state from Paddle
+  // via `GET /subscriptions/{id}` so webhook arrival order can never regress stored state.
+  let subscriptionId: string | undefined;
+
+  if (SUBSCRIPTION_EVENTS.has(event.eventType)) {
+    const sub = event.data as SubscriptionPayloadLike;
+    if (typeof sub.id === "string" && sub.id.startsWith("sub_")) {
+      subscriptionId = sub.id;
+    }
+  } else if (TRANSACTION_EVENTS.has(event.eventType)) {
+    const txn = event.data as TransactionPayloadLike;
+    if (typeof txn.subscriptionId === "string" && txn.subscriptionId.startsWith("sub_")) {
+      subscriptionId = txn.subscriptionId;
+    } else if (typeof txn.id === "string" && txn.id.startsWith("txn_")) {
+      const canonicalTxn = await paddle.transactions.get(txn.id);
+      if (canonicalTxn.subscriptionId) {
+        subscriptionId = canonicalTxn.subscriptionId;
+      }
+    }
+  }
+
+  if (subscriptionId) {
+    const canonicalSub = await paddle.subscriptions.get(subscriptionId);
+    const canonicalPriceId = canonicalSub.items[0]?.price.id ?? "";
+    const canonicalHasAccess = statusToHasAccess(canonicalSub.status);
+    const canonicalUpdatedAt = canonicalSub.updatedAt ?? now;
+
+    db.insert(subscriptions)
+      .values({
+        id: canonicalSub.id,
+        customerId: canonicalSub.customerId,
+        status: canonicalSub.status,
+        priceId: canonicalPriceId,
+        hasAccess: canonicalHasAccess,
+        updatedAt: canonicalUpdatedAt,
+      })
+      .onConflictDoUpdate({
+        target: subscriptions.id,
+        set: {
+          customerId: canonicalSub.customerId,
+          status: canonicalSub.status,
+          priceId: canonicalPriceId,
+          hasAccess: canonicalHasAccess,
+          updatedAt: canonicalUpdatedAt,
+        },
+      })
+      .run();
+  }
+
+  return NextResponse.json({ received: true, handler: "fixed" }, { status: 200 });
+}

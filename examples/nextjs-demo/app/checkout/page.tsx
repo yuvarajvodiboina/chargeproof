@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { readDemoCheckoutConfig } from "@/lib/server-config";
+import { readDemoCheckoutConfig } from "../../lib/server-config";
 import { CheckoutClient } from "./checkout-client";
 
 export const dynamic = "force-dynamic";

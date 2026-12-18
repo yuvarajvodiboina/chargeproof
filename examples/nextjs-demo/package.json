@@ -6,11 +6,13 @@
   "scripts": {
     "dev": "next dev --port 3000",
     "build": "next build",
-    "start": "next start --port 3000",
+    "start": "next start",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@chargeproof/core": "workspace:*",
+    "@paddle/paddle-node-sdk": "^3.13.0",
+    "drizzle-orm": "1.0.0-rc.6",
     "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1"

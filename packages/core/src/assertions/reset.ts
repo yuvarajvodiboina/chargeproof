@@ -20,6 +20,7 @@ async function executeWritableSql(
   sql: string,
 ): Promise<void> {
   if (database.dialect === "sqlite") {
+    mkdirSync(path.dirname(database.dbPath), { recursive: true });
     if (resolveSqliteDriver() === "better-sqlite3") {
       const Database = await loadBetterSqlite3();
       const db = new Database(database.dbPath);

@@ -1,6 +1,7 @@
 import { parseArgs } from "node:util";
 import * as p from "@clack/prompts";
 import {
+  DEFAULT_PADDLE_MOCK_PORT,
   formatTerminalReport,
   getProviderAdapter,
   getScenarioDefinition,
@@ -10,6 +11,10 @@ import {
   resolveWebhookSecret,
   runScenario,
   SCENARIO_NAMES,
+  startConfiguredAppProcess,
+  startPaddleOfflineMock,
+  type ManagedAppProcess,
+  type PaddleOfflineMockServer,
   type RecordingV1,
   type ScenarioName,
 } from "@chargeproof/core";
@@ -33,6 +38,7 @@ export async function runReplayCommand(argv: string[]): Promise<number> {
       endpoint: { type: "string", short: "e" },
       seed: { type: "string", short: "s" },
       recording: { type: "string", short: "r" },
+      offline: { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
     },
     allowPositionals: true,
@@ -47,7 +53,8 @@ export async function runReplayCommand(argv: string[]): Promise<number> {
         `  -c, --config <path>     Path to .chargeproof.json (default: ./.chargeproof.json)\n` +
         `  -e, --endpoint <url>    Override webhook endpoint URL\n` +
         `  -s, --seed <seed>       Deterministic PRNG seed to reproduce exact shuffle/jitter\n` +
-        `  -r, --recording <path>  Override recording JSON path or name\n`,
+        `  -r, --recording <path>  Override recording JSON path or name\n` +
+        `  --offline               Start local snapshot mock server (and configured app if not already running)\n`,
     );
     return 0;
   }
@@ -122,24 +129,75 @@ export async function runReplayCommand(argv: string[]): Promise<number> {
       warnings.push(adapter.statusNote);
     }
 
-    const result = await runScenario({
-      provider: activeProvider,
-      scenario: scenarioArg,
-      endpoint,
-      webhookSecret,
-      recording,
-      database,
-      assertions: scenarioCfg?.assertions ?? [],
-      reset: config.reset,
-      transformOptions: scenarioCfg?.options,
-      seed: values.seed,
-      latencyBudgetMs: config.latencyBudgetMs,
-      settleTimeoutMs: config.settleTimeoutMs,
-      pollIntervalMs: config.pollIntervalMs,
-    });
+    let mockServer: PaddleOfflineMockServer | null = null;
+    let managedApp: ManagedAppProcess | null = null;
 
-    process.stdout.write(formatTerminalReport(result, { warnings }));
-    return result.passed ? 0 : 1;
+    try {
+      if (values.offline) {
+        if (activeProvider !== "paddle") {
+          throw new Error(
+            `Offline snapshot mock is currently implemented for the primary "paddle" provider (got "${activeProvider}").`,
+          );
+        }
+        mockServer = await startPaddleOfflineMock({
+          recording,
+          port: config.offlineMock?.port ?? DEFAULT_PADDLE_MOCK_PORT,
+        });
+
+        if (config.app) {
+          let alreadyReady = false;
+          try {
+            const probe = await fetch(config.app.readyUrl, {
+              signal: AbortSignal.timeout(1000),
+            });
+            alreadyReady = probe.status < 500;
+          } catch {
+            alreadyReady = false;
+          }
+
+          if (!alreadyReady) {
+            managedApp = await startConfiguredAppProcess({
+              app: config.app,
+              env: {
+                CHARGEPROOF_PADDLE_API_URL: mockServer.url,
+                PADDLE_SANDBOX_API_KEY: "pdl_sdbx_apikey_offline_dummy_000000",
+                [config.webhookSecretEnv]: webhookSecret,
+              },
+            });
+          }
+        }
+      }
+
+      const result = await runScenario({
+        provider: activeProvider,
+        scenario: scenarioArg,
+        endpoint,
+        webhookSecret,
+        recording,
+        database,
+        assertions: scenarioCfg?.assertions ?? [],
+        reset: config.reset,
+        transformOptions: scenarioCfg?.options,
+        seed: values.seed,
+        latencyBudgetMs: config.latencyBudgetMs,
+        settleTimeoutMs: config.settleTimeoutMs,
+        pollIntervalMs: config.pollIntervalMs,
+      });
+
+      if (mockServer) {
+        warnings.push(...mockServer.getWarnings());
+      }
+
+      process.stdout.write(formatTerminalReport(result, { warnings }));
+      return result.passed ? 0 : 1;
+    } finally {
+      if (managedApp) {
+        await managedApp.stop();
+      }
+      if (mockServer) {
+        await mockServer.close();
+      }
+    }
   } catch (error) {
     process.stderr.write(`Error: ${error instanceof Error ? error.message : String(error)}\n`);
     return 1;
