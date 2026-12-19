@@ -105,4 +105,22 @@ describe("PaddleSandboxClient hardening", () => {
     expect(sub.id).toBe("sub_ok");
     expect(fetchGet).toHaveBeenCalledTimes(2);
   });
+
+  it("detects and aborts looping pagination URLs", async () => {
+    const fetchLoop = vi.fn(async () =>
+      jsonResponse({
+        data: [{ id: "ntfset_1" }],
+        meta: {
+          pagination: {
+            has_more: true,
+            next: "https://sandbox-api.paddle.com/notification-settings",
+          },
+        },
+      }),
+    );
+
+    const client = new PaddleSandboxClient(SAFE_TEST_KEY, { fetchImpl: fetchLoop as typeof fetch });
+    await expect(client.listNotificationSettings()).rejects.toThrow(/pagination loop/i);
+    expect(fetchLoop).toHaveBeenCalledTimes(1);
+  });
 });

@@ -121,6 +121,7 @@ export interface PaddleApiClient {
 }
 
 const MAX_RETRIES = 3;
+const MAX_PAGINATION_PAGES = 100;
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -227,12 +228,23 @@ export class PaddleSandboxClient implements PaddleApiClient {
 
   private async requestAllPages<T>(initialPath: string): Promise<T[]> {
     const items: T[] = [];
+    const seenUrls = new Set<string>();
     let nextUrl: string | undefined = initialPath;
+    let pages = 0;
     while (nextUrl) {
+      const resolvedUrl = this.resolveSameOriginUrl(nextUrl);
+      if (seenUrls.has(resolvedUrl)) {
+        throw new Error(`Paddle pagination loop detected at URL "${resolvedUrl}".`);
+      }
+      if (++pages > MAX_PAGINATION_PAGES) {
+        throw new Error(`Paddle pagination exceeded max page limit (${MAX_PAGINATION_PAGES}).`);
+      }
+      seenUrls.add(resolvedUrl);
+
       const page: {
         data: T[];
         meta?: { pagination?: { has_more?: boolean; next?: string } };
-      } = await this.requestJson("GET", nextUrl);
+      } = await this.requestJson("GET", resolvedUrl);
       if (Array.isArray(page.data)) {
         items.push(...page.data);
       }
@@ -361,12 +373,25 @@ export class PaddleSandboxClient implements PaddleApiClient {
 
     return {
       async *[Symbol.asyncIterator]() {
+        const seenUrls = new Set<string>();
         let nextUrl: string | undefined = initialPath;
+        let pages = 0;
         while (nextUrl) {
+          const resolvedUrl = self.resolveSameOriginUrl(nextUrl);
+          if (seenUrls.has(resolvedUrl)) {
+            throw new Error(`Paddle events pagination loop detected at URL "${resolvedUrl}".`);
+          }
+          if (++pages > MAX_PAGINATION_PAGES) {
+            throw new Error(
+              `Paddle events pagination exceeded max page limit (${MAX_PAGINATION_PAGES}).`,
+            );
+          }
+          seenUrls.add(resolvedUrl);
+
           const page: {
             data: PaddleRawEvent[];
             meta?: { pagination?: { has_more?: boolean; next?: string } };
-          } = await self.requestJson("GET", nextUrl);
+          } = await self.requestJson("GET", resolvedUrl);
 
           for (const item of page.data ?? []) {
             yield item;

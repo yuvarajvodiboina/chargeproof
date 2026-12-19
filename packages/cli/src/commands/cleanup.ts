@@ -33,34 +33,55 @@ function resolveKey(provider: ProviderName, keyEnvOverride?: string): string | u
   return undefined;
 }
 
+function renderCleanupHelp(): string {
+  return (
+    `Usage: chargeproof cleanup (--run <id> | --all) [options]\n\n` +
+    `Deletes Chargeproof temporary sandbox resources (Paddle simulation notification settings or Stripe Test Clocks).\n\n` +
+    `Options:\n` +
+    `  -p, --provider <name>  Provider: paddle (default) | stripe\n` +
+    `  -r, --run <id>         Delete resources for a specific Chargeproof run ID\n` +
+    `  --all                  Delete ALL resources prefixed with "chargeproof-"\n` +
+    `  -y, --yes              Skip confirmation prompt\n` +
+    `  --key-env <ENV_VAR>    Environment variable containing sandbox/test API key\n`
+  );
+}
+
 export async function runCleanupCommand(argv: string[]): Promise<number> {
   loadLocalEnv();
 
-  const { values } = parseArgs({
-    args: argv,
-    options: {
-      provider: { type: "string", short: "p" },
-      run: { type: "string", short: "r" },
-      all: { type: "boolean", default: false },
-      yes: { type: "boolean", short: "y", default: false },
-      "key-env": { type: "string" },
-      help: { type: "boolean", short: "h", default: false },
-    },
-    allowPositionals: false,
-    strict: true,
-  });
+  let values: {
+    provider?: string;
+    run?: string;
+    all: boolean;
+    yes: boolean;
+    "key-env"?: string;
+    help: boolean;
+  };
+
+  try {
+    const parsed = parseArgs({
+      args: argv,
+      options: {
+        provider: { type: "string", short: "p" },
+        run: { type: "string", short: "r" },
+        all: { type: "boolean", default: false },
+        yes: { type: "boolean", short: "y", default: false },
+        "key-env": { type: "string" },
+        help: { type: "boolean", short: "h", default: false },
+      },
+      allowPositionals: false,
+      strict: true,
+    });
+    values = parsed.values;
+  } catch (error) {
+    process.stderr.write(
+      `Error: ${error instanceof Error ? error.message : String(error)}\n\n${renderCleanupHelp()}`,
+    );
+    return 1;
+  }
 
   if (values.help) {
-    process.stdout.write(
-      `Usage: chargeproof cleanup (--run <id> | --all) [options]\n\n` +
-        `Deletes Chargeproof temporary sandbox resources (Paddle simulation notification settings or Stripe Test Clocks).\n\n` +
-        `Options:\n` +
-        `  -p, --provider <name>  Provider: paddle (default) | stripe\n` +
-        `  -r, --run <id>         Delete resources for a specific Chargeproof run ID\n` +
-        `  --all                  Delete ALL resources prefixed with "chargeproof-"\n` +
-        `  -y, --yes              Skip confirmation prompt\n` +
-        `  --key-env <ENV_VAR>    Environment variable containing sandbox/test API key\n`,
-    );
+    process.stdout.write(renderCleanupHelp());
     return 0;
   }
 

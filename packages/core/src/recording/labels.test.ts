@@ -50,6 +50,13 @@ describe("recording ID labels", () => {
     expect(annotateIdsInValue({ price_id: "pri_pro_123" }, undefined)).toEqual({
       price_id: "pri_pro_123",
     });
+    expect(
+      annotateIdsInValue({ a: "toString", b: "constructor", c: "valueOf" }, labels),
+    ).toEqual({
+      a: "toString",
+      b: "constructor",
+      c: "valueOf",
+    });
   });
 
   it("renders human-readable Paddle ID labels across terminal, GitHub Step Summary, and HTML reports", () => {

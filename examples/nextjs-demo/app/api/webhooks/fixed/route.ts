@@ -41,6 +41,29 @@ const TRANSACTION_EVENTS = new Set<string>([
 
 const HANDLED_EVENTS = new Set<string>([...SUBSCRIPTION_EVENTS, ...TRANSACTION_EVENTS]);
 
+const SUB_SECOND_ISO_RE = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:\d{2})$/i;
+
+/**
+ * Normalizes an RFC 3339 timestamp to UTC with 9-digit fractional precision so
+ * SQLite text comparisons preserve sub-millisecond ordering (e.g. `.03911Z` vs `.03999Z`).
+ */
+function normalizeSortableUtcIso(raw: string): string {
+  const match = SUB_SECOND_ISO_RE.exec(raw.trim());
+  if (match) {
+    const [, dateTime, frac = "", tz] = match;
+    if (tz!.toUpperCase() === "Z") {
+      return `${dateTime}.${frac.padEnd(9, "0").slice(0, 9)}Z`;
+    }
+    const ms = Date.parse(raw);
+    if (Number.isFinite(ms)) {
+      const wholeSec = new Date(ms).toISOString().slice(0, 19);
+      return `${wholeSec}.${frac.padEnd(9, "0").slice(0, 9)}Z`;
+    }
+  }
+  const parsed = Date.parse(raw);
+  return Number.isFinite(parsed) ? new Date(parsed).toISOString() : raw;
+}
+
 /**
  * Production-grade Paddle Billing webhook handler:
  *   1. Reads exact raw UTF-8 body via `await req.text()` and verifies `Paddle-Signature`.
@@ -90,6 +113,7 @@ export async function POST(req: Request): Promise<Response> {
         .values({
           eventId: event.eventId,
           eventType: event.eventType,
+          status: "pending",
           processedAt: now,
         })
         .onConflictDoNothing({ target: processedEvents.eventId })
@@ -160,10 +184,7 @@ export async function POST(req: Request): Promise<Response> {
       const canonicalPriceId = canonicalSub.items[0]?.price.id ?? "";
       const canonicalHasAccess = statusToHasAccess(canonicalSub.status);
       const rawUpdatedAt = canonicalSub.updatedAt ?? now;
-      const parsedUpdatedAt = Date.parse(rawUpdatedAt);
-      const canonicalUpdatedAt = Number.isFinite(parsedUpdatedAt)
-        ? new Date(parsedUpdatedAt).toISOString()
-        : rawUpdatedAt;
+      const canonicalUpdatedAt = normalizeSortableUtcIso(rawUpdatedAt);
 
       db.insert(subscriptions)
         .values({
@@ -188,6 +209,11 @@ export async function POST(req: Request): Promise<Response> {
         })
         .run();
     }
+
+    db.update(processedEvents)
+      .set({ status: "completed" })
+      .where(eq(processedEvents.eventId, event.eventId))
+      .run();
   } catch (error) {
     db.transaction(
       (tx) => {

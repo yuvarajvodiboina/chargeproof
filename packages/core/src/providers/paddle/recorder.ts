@@ -285,7 +285,9 @@ export async function recordPaddleScenario(
   const paddle: PaddleApiClient = options.paddleClient ?? new PaddleSandboxClient(safeKey);
 
   const runId = generateRunId();
-  const fromIso = new Date(Date.now() - 5000).toISOString();
+  // Use a 60s cushion so minor local clock skew relative to Paddle never misses fresh events
+  // (event matching still filters strictly by trackedIds and chargeproof_run_id).
+  const fromIso = new Date(Date.now() - 60_000).toISOString();
   const warnings: string[] = [];
   const trackedIds = new Set<string>();
   const addressCustomerMap = new Map<string, string>();

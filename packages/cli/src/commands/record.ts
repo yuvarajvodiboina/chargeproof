@@ -44,45 +44,73 @@ function resolveProviderApiKey(
   };
 }
 
+function renderRecordHelp(): string {
+  return (
+    `Usage: chargeproof record <scenario> [options]\n\n` +
+    `Scenarios:\n  ${SCENARIO_NAMES.join(", ")}\n\n` +
+    `Providers:\n  paddle (default, primary), stripe (experimental)\n\n` +
+    `Options:\n` +
+    `  -p, --provider <name>        Provider adapter: paddle | stripe (default: from config or paddle)\n` +
+    `  -c, --config <path>          Path to .chargeproof.json (optional)\n` +
+    `  -o, --out <dir>              Output directory for recordings (default: .chargeproof/recordings)\n` +
+    `  --from <scenario>            Derive tampered-signature / replay-attack from an existing recording\n` +
+    `  --subscription <sub_id>      Existing Paddle subscription ID (optional for duplicate-storm)\n` +
+    `  --subscription-a <sub_id>    Active automatic Paddle subscription A for dunning (reusable)\n` +
+    `  --subscription-b <sub_id>    Active automatic Paddle subscription B for dunning (canceled for real)\n` +
+    `  -s, --seed <seed>            Seed for synthetic unknown-events generation\n` +
+    `  --cleanup                    Clean up temporary sandbox objects after capturing snapshots\n` +
+    `  --key-env <ENV_VAR>          Environment variable containing sandbox/test API key\n`
+  );
+}
+
 export async function runRecordCommand(argv: string[]): Promise<number> {
   loadLocalEnv();
 
-  const { values, positionals } = parseArgs({
-    args: argv,
-    options: {
-      provider: { type: "string", short: "p" },
-      config: { type: "string", short: "c" },
-      out: { type: "string", short: "o" },
-      from: { type: "string" },
-      seed: { type: "string", short: "s" },
-      subscription: { type: "string" },
-      "subscription-a": { type: "string" },
-      "subscription-b": { type: "string" },
-      cleanup: { type: "boolean", default: false },
-      "key-env": { type: "string" },
-      help: { type: "boolean", short: "h", default: false },
-    },
-    allowPositionals: true,
-    strict: true,
-  });
+  let values: {
+    provider?: string;
+    config?: string;
+    out?: string;
+    from?: string;
+    seed?: string;
+    subscription?: string;
+    "subscription-a"?: string;
+    "subscription-b"?: string;
+    cleanup: boolean;
+    "key-env"?: string;
+    help: boolean;
+  };
+  let positionals: string[];
+
+  try {
+    const parsed = parseArgs({
+      args: argv,
+      options: {
+        provider: { type: "string", short: "p" },
+        config: { type: "string", short: "c" },
+        out: { type: "string", short: "o" },
+        from: { type: "string" },
+        seed: { type: "string", short: "s" },
+        subscription: { type: "string" },
+        "subscription-a": { type: "string" },
+        "subscription-b": { type: "string" },
+        cleanup: { type: "boolean", default: false },
+        "key-env": { type: "string" },
+        help: { type: "boolean", short: "h", default: false },
+      },
+      allowPositionals: true,
+      strict: true,
+    });
+    values = parsed.values;
+    positionals = parsed.positionals;
+  } catch (error) {
+    process.stderr.write(
+      `Error: ${error instanceof Error ? error.message : String(error)}\n\n${renderRecordHelp()}`,
+    );
+    return 1;
+  }
 
   if (values.help) {
-    process.stdout.write(
-      `Usage: chargeproof record <scenario> [options]\n\n` +
-        `Scenarios:\n  ${SCENARIO_NAMES.join(", ")}\n\n` +
-        `Providers:\n  paddle (default, primary), stripe (experimental)\n\n` +
-        `Options:\n` +
-        `  -p, --provider <name>        Provider adapter: paddle | stripe (default: from config or paddle)\n` +
-        `  -c, --config <path>          Path to .chargeproof.json (optional)\n` +
-        `  -o, --out <dir>              Output directory for recordings (default: .chargeproof/recordings)\n` +
-        `  --from <scenario>            Derive tampered-signature / replay-attack from an existing recording\n` +
-        `  --subscription <sub_id>      Existing Paddle subscription ID (optional for duplicate-storm)\n` +
-        `  --subscription-a <sub_id>    Active automatic Paddle subscription A for dunning (reusable)\n` +
-        `  --subscription-b <sub_id>    Active automatic Paddle subscription B for dunning (canceled for real)\n` +
-        `  -s, --seed <seed>            Seed for synthetic unknown-events generation\n` +
-        `  --cleanup                    Clean up temporary sandbox objects after capturing snapshots\n` +
-        `  --key-env <ENV_VAR>          Environment variable containing sandbox/test API key\n`,
-    );
+    process.stdout.write(renderRecordHelp());
     return 0;
   }
 
@@ -124,9 +152,14 @@ export async function runRecordCommand(argv: string[]): Promise<number> {
   let configProvider: ProviderName | undefined;
 
   if (values.config) {
-    const loaded = loadConfig(values.config);
-    configProvider = loaded.config.provider;
-    if (!values.out) recordingsDir = loaded.config.recordingsDir;
+    try {
+      const loaded = loadConfig(values.config);
+      configProvider = loaded.config.provider;
+      if (!values.out) recordingsDir = loaded.config.recordingsDir;
+    } catch (error) {
+      process.stderr.write(`Error: ${error instanceof Error ? error.message : String(error)}\n`);
+      return 1;
+    }
   } else {
     try {
       const loaded = loadConfig();

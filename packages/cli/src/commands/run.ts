@@ -33,38 +33,61 @@ function isInteractive(): boolean {
   return Boolean(process.stdout.isTTY && process.stdin.isTTY && process.env["CI"] !== "true");
 }
 
+function renderRunHelp(): string {
+  return (
+    `Usage: chargeproof run <scenario> [options]\n\n` +
+    `Scenarios:\n  ${SCENARIO_NAMES.join(", ")}\n\n` +
+    `Options:\n` +
+    `  -c, --config <path>     Path to .chargeproof.json (default: ./.chargeproof.json)\n` +
+    `  -e, --endpoint <url>    Override webhook endpoint URL\n` +
+    `  -s, --seed <seed>       Deterministic PRNG seed to reproduce exact shuffle/jitter\n` +
+    `  -r, --recording <path>  Override recording JSON path or name\n` +
+    `  --offline               Start local snapshot mock server (and configured app if not already running)\n\n` +
+    `Exit codes:\n` +
+    `  0   Scenario passed\n` +
+    `  1   Assertion or delivery status/latency failure\n` +
+    `  2   Configuration, recording, database setup, app startup, or network error\n`
+  );
+}
+
 export async function runReplayCommand(argv: string[]): Promise<number> {
   loadLocalEnv();
 
-  const { values, positionals } = parseArgs({
-    args: argv,
-    options: {
-      config: { type: "string", short: "c" },
-      endpoint: { type: "string", short: "e" },
-      seed: { type: "string", short: "s" },
-      recording: { type: "string", short: "r" },
-      offline: { type: "boolean", default: false },
-      help: { type: "boolean", short: "h", default: false },
-    },
-    allowPositionals: true,
-    strict: true,
-  });
+  let values: {
+    config?: string;
+    endpoint?: string;
+    seed?: string;
+    recording?: string;
+    offline: boolean;
+    help: boolean;
+  };
+  let positionals: string[];
+
+  try {
+    const parsed = parseArgs({
+      args: argv,
+      options: {
+        config: { type: "string", short: "c" },
+        endpoint: { type: "string", short: "e" },
+        seed: { type: "string", short: "s" },
+        recording: { type: "string", short: "r" },
+        offline: { type: "boolean", default: false },
+        help: { type: "boolean", short: "h", default: false },
+      },
+      allowPositionals: true,
+      strict: true,
+    });
+    values = parsed.values;
+    positionals = parsed.positionals;
+  } catch (error) {
+    process.stderr.write(
+      `Error (exit ${EXIT_INFRA_ERROR}): ${error instanceof Error ? error.message : String(error)}\n\n${renderRunHelp()}`,
+    );
+    return EXIT_INFRA_ERROR;
+  }
 
   if (values.help) {
-    process.stdout.write(
-      `Usage: chargeproof run <scenario> [options]\n\n` +
-        `Scenarios:\n  ${SCENARIO_NAMES.join(", ")}\n\n` +
-        `Options:\n` +
-        `  -c, --config <path>     Path to .chargeproof.json (default: ./.chargeproof.json)\n` +
-        `  -e, --endpoint <url>    Override webhook endpoint URL\n` +
-        `  -s, --seed <seed>       Deterministic PRNG seed to reproduce exact shuffle/jitter\n` +
-        `  -r, --recording <path>  Override recording JSON path or name\n` +
-        `  --offline               Start local snapshot mock server (and configured app if not already running)\n\n` +
-        `Exit codes:\n` +
-        `  0   Scenario passed\n` +
-        `  1   Assertion or delivery status/latency failure\n` +
-        `  2   Configuration, recording, database setup, app startup, or network error\n`,
-    );
+    process.stdout.write(renderRunHelp());
     return 0;
   }
 
@@ -186,8 +209,15 @@ export async function runReplayCommand(argv: string[]): Promise<number> {
               env: {
                 CHARGEPROOF_PADDLE_API_URL: mockServer.url,
                 PADDLE_SANDBOX_API_KEY: "pdl_sdbx_apikey_offline_dummy_000000",
+                PADDLE_API_KEY: "pdl_sdbx_apikey_offline_dummy_000000",
                 [config.webhookSecretEnv]: webhookSecret,
               },
+              stripEnvKeys: [
+                "PADDLE_LIVE_API_KEY",
+                "STRIPE_SECRET_KEY",
+                "STRIPE_LIVE_KEY",
+                "STRIPE_TEST_KEY",
+              ],
             });
           }
         }

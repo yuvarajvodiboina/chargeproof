@@ -199,13 +199,22 @@ export async function runTestSuite(options: RunTestSuiteOptions): Promise<TestSu
         const appEnv: NodeJS.ProcessEnv = {
           [config.webhookSecretEnv]: webhookSecret,
         };
+        let stripEnvKeys: string[] | undefined;
         if (mockServer) {
           appEnv["CHARGEPROOF_PADDLE_API_URL"] = mockServer.url;
           appEnv["PADDLE_SANDBOX_API_KEY"] = "pdl_sdbx_apikey_offline_dummy_000000";
+          appEnv["PADDLE_API_KEY"] = "pdl_sdbx_apikey_offline_dummy_000000";
+          stripEnvKeys = [
+            "PADDLE_LIVE_API_KEY",
+            "STRIPE_SECRET_KEY",
+            "STRIPE_LIVE_KEY",
+            "STRIPE_TEST_KEY",
+          ];
         }
         managedApp = await startConfiguredAppProcess({
           app: config.app,
           env: appEnv,
+          stripEnvKeys,
         });
       }
     }

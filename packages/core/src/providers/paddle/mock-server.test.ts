@@ -386,4 +386,27 @@ describe("startPaddleOfflineMock", () => {
     expect(json.error.code).toBe("forbidden");
     expect(json.error.detail).toMatch(/pdl_live_apikey_/);
   });
+
+  it("returns 400 for malformed percent-encoding, 404 for prototype keys, and caps warnings", async () => {
+    const mock = await startPaddleOfflineMock({
+      recording: makeFixtureRecording(),
+      port: 0,
+      env: { NODE_ENV: "test" },
+    });
+    activeMocks.push(mock);
+
+    const badEncodingRes = await fetch(`${mock.url}/subscriptions/%E0%A4%A`);
+    expect(badEncodingRes.status).toBe(400);
+
+    const protoRes = await fetch(`${mock.url}/subscriptions/toString`);
+    expect(protoRes.status).toBe(404);
+
+    for (let i = 0; i < 65; i++) {
+      await fetch(`${mock.url}/subscriptions/sub_01active00000000000001`, {
+        headers: { "Paddle-Version": `v-spam-${i}` },
+      });
+    }
+    expect(mock.getWarnings().length).toBeLessThanOrEqual(51);
+    expect(mock.getWarnings().some((w) => /warning limit/i.test(w))).toBe(true);
+  });
 });

@@ -50,6 +50,10 @@ const SECRET_VALUE_RULES: readonly SecretValueRule[] = [
     pattern: /\b(?:pi|seti|si|cs)_[A-Za-z0-9]+_secret_[A-Za-z0-9]+\b/g,
   },
   { name: "bearer_token", pattern: /\bBearer\s+[A-Za-z0-9._~+/=-]+\b/gi },
+  {
+    name: "jwt_token",
+    pattern: /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g,
+  },
 ];
 
 const SAFE_SYNTHETIC_EMAIL_RE = /^chargeproof\+[A-Za-z0-9._-]+@example\.com$/i;
@@ -164,11 +168,41 @@ function redactString(value: string, emailState: EmailRedactionState): string {
 }
 
 const REDACTED_CHECKOUT_ORIGIN = "https://checkout.chargeproof.invalid";
+const SENSITIVE_QUERY_PARAMS = new Set([
+  "token",
+  "access_token",
+  "auth",
+  "sig",
+  "signature",
+  "jwt",
+  "key",
+  "api_key",
+]);
+
+function setSafeProperty(obj: Record<string, unknown>, key: string, value: unknown): void {
+  if (key === "__proto__") {
+    Object.defineProperty(obj, key, {
+      value,
+      writable: true,
+      enumerable: true,
+      configurable: true,
+    });
+    return;
+  }
+  obj[key] = value;
+}
 
 function scrubCheckoutUrl(url: string, emailState: EmailRedactionState): string {
   try {
     const parsed = new URL(url);
     if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+      for (const [k, v] of [...parsed.searchParams.entries()]) {
+        if (SENSITIVE_QUERY_PARAMS.has(k.toLowerCase())) {
+          parsed.searchParams.set(k, "redacted");
+        } else {
+          parsed.searchParams.set(k, redactString(v, emailState));
+        }
+      }
       const pathAndQuery = `${parsed.pathname === "/" ? "" : parsed.pathname}${parsed.search}`;
       return `${REDACTED_CHECKOUT_ORIGIN}${pathAndQuery}`;
     }
@@ -182,8 +216,12 @@ function scrubManagementUrl(url: string, emailState: EmailRedactionState): strin
   try {
     const parsed = new URL(url);
     if (parsed.protocol === "http:" || parsed.protocol === "https:") {
-      if (parsed.searchParams.has("token")) {
-        parsed.searchParams.set("token", "redacted");
+      for (const [k, v] of [...parsed.searchParams.entries()]) {
+        if (SENSITIVE_QUERY_PARAMS.has(k.toLowerCase())) {
+          parsed.searchParams.set(k, "redacted");
+        } else {
+          parsed.searchParams.set(k, redactString(v, emailState));
+        }
       }
       return parsed.toString();
     }
@@ -251,10 +289,13 @@ function redactFieldValue(
   ) {
     const urlsObj: Record<string, unknown> = {};
     for (const [urlKey, urlVal] of Object.entries(entry as Record<string, unknown>)) {
-      urlsObj[urlKey] =
+      setSafeProperty(
+        urlsObj,
+        urlKey,
         typeof urlVal === "string"
           ? scrubManagementUrl(urlVal, emailState)
-          : redactValueInternal(urlVal, emailState, urlKey);
+          : redactValueInternal(urlVal, emailState, urlKey),
+      );
     }
     return urlsObj;
   }
@@ -327,7 +368,7 @@ function redactValueInternal<T>(
     const obj = value as Record<string, unknown>;
     const output: Record<string, unknown> = {};
     for (const [key, entry] of Object.entries(obj)) {
-      output[key] = redactFieldValue(key, entry, obj, emailState, parentKey);
+      setSafeProperty(output, key, redactFieldValue(key, entry, obj, emailState, parentKey));
     }
     return output as T;
   }

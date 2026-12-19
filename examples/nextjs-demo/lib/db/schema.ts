@@ -35,6 +35,7 @@ export const credits = sqliteTable("credits", {
 export const processedEvents = sqliteTable("processed_events", {
   eventId: text("event_id").primaryKey(),
   eventType: text("event_type").notNull(),
+  status: text("status").notNull().default("completed"),
   processedAt: text("processed_at").notNull(),
 });
 

@@ -271,4 +271,20 @@ describe("compileParameterizedQuery", () => {
     expect(compiled.sql).toContain("WHERE customer_id = $1");
     expect(compiled.boundParams).toEqual(["cus_Comment01"]);
   });
+
+  it("does not misparse Postgres identifiers containing $tag$ as dollar-quoted strings", () => {
+    const context = buildRecordingVariableContext(makeRecording("cus_DollarIdent01"));
+
+    const compiled = compileParameterizedQuery({
+      query:
+        "SELECT col$tag$name, other$tag$val FROM credits WHERE customer_id = {{customer.id}}",
+      context,
+      dialect: "postgres",
+    });
+
+    expect(compiled.sql).toBe(
+      "SELECT col$tag$name, other$tag$val FROM credits WHERE customer_id = $1",
+    );
+    expect(compiled.boundParams).toEqual(["cus_DollarIdent01"]);
+  });
 });

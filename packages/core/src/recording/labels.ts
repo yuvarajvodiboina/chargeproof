@@ -155,9 +155,8 @@ export function annotateIdsInValue(
   }
 
   if (typeof value === "string") {
-    const label = idLabels[value];
-    if (label) {
-      return `${label} (${value})`;
+    if (Object.hasOwn(idLabels, value)) {
+      return `${idLabels[value]} (${value})`;
     }
     return value;
   }

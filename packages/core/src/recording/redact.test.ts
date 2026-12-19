@@ -249,6 +249,39 @@ describe("redactRecording", () => {
         "https://sandbox-customer-portal.paddle.com/cpl_01abc?action=cancel&subscription_id=sub_01testsub000000000000001&token=redacted",
     });
   });
+
+  it("redacts raw bearer-less JWTs, sensitive query params, and handles __proto__ keys without prototype mutation", () => {
+    const rawJwt =
+      "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.signaturePart12345";
+    const base = makeBaseRecording();
+    const payloadWithProto = JSON.parse(
+      `{"event_id":"evt_01testevt000000000000001","event_type":"transaction.billed","occurred_at":"2026-12-17T18:00:01.000Z","data":{"raw_jwt":"${rawJwt}","__proto__":{"polluted":true},"checkout":{"url":"https://seller.example.org/pay?_ptxn=txn_01&sig=abc123&note=${rawJwt}"},"management_urls":{"update":"https://sandbox-customer-portal.paddle.com/cpl_01?access_token=secret123&signature=sig456"}}}`,
+    ) as Record<string, unknown>;
+    base.events[0]!.payload = payloadWithProto;
+
+    const redacted = redactRecording(base);
+    const serialized = JSON.stringify(redacted);
+
+    expect(serialized).not.toContain(rawJwt);
+    expect(serialized).not.toContain("abc123");
+    expect(serialized).not.toContain("secret123");
+    expect(serialized).not.toContain("sig456");
+    expect(({} as Record<string, unknown>)["polluted"]).toBeUndefined();
+
+    const data = redacted.events[0]!.payload["data"] as Record<string, unknown>;
+    expect(Object.hasOwn(data, "__proto__")).toBe(true);
+    expect(Object.getPrototypeOf(data)).toBe(Object.prototype);
+    expect(data["raw_jwt"]).toBe(REDACTED_PLACEHOLDER);
+    expect(data["checkout"]).toEqual({
+      url: "https://checkout.chargeproof.invalid/pay?_ptxn=txn_01&sig=redacted&note=%5BREDACTED%5D",
+    });
+    expect(data["management_urls"]).toEqual({
+      update:
+        "https://sandbox-customer-portal.paddle.com/cpl_01?access_token=redacted&signature=redacted",
+    });
+
+    expect(() => assertNoSecrets(JSON.stringify({ jwt: rawJwt }))).toThrow(SecretLeakError);
+  });
 });
 
 describe("assertNoSecrets", () => {

@@ -120,6 +120,30 @@ function sendPaddleList(
   });
 }
 
+const MAX_MOCK_WARNINGS = 50;
+
+function safeDecodePathParam(raw: string): string | null {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return null;
+  }
+}
+
+function sendPaddleBadRequest(res: ServerResponse, detail: string): number {
+  return sendJson(res, 400, {
+    error: {
+      type: "request_error",
+      code: "bad_request",
+      detail,
+      documentation_url: "https://developer.paddle.com/api-reference/overview",
+    },
+    meta: {
+      request_id: makeRequestId(),
+    },
+  });
+}
+
 function sendPaddleNotFound(res: ServerResponse, resource: string, id: string): number {
   return sendJson(res, 404, {
     error: {
@@ -219,10 +243,19 @@ export async function startPaddleOfflineMock(
   const seenWarnings = new Set<string>();
 
   const addWarning = (msg: string) => {
-    if (!seenWarnings.has(msg)) {
-      seenWarnings.add(msg);
-      warnings.push(msg);
+    if (seenWarnings.has(msg)) {
+      return;
     }
+    if (warnings.length >= MAX_MOCK_WARNINGS) {
+      const overflowMsg = `Offline Paddle mock warning limit (${MAX_MOCK_WARNINGS}) reached; suppressing further distinct warnings.`;
+      if (!seenWarnings.has(overflowMsg)) {
+        seenWarnings.add(overflowMsg);
+        warnings.push(overflowMsg);
+      }
+      return;
+    }
+    seenWarnings.add(msg);
+    warnings.push(msg);
   };
 
   let boundPort = requestedPort;
@@ -291,8 +324,12 @@ export async function startPaddleOfflineMock(
     // GET /subscriptions/:id
     const subGetMatch = /^\/subscriptions\/([^/]+)$/.exec(pathname);
     if (subGetMatch) {
-      const id = decodeURIComponent(subGetMatch[1]!);
-      const entry = snapshots[id];
+      const id = safeDecodePathParam(subGetMatch[1]!);
+      if (id === null) {
+        recordAttempt(sendPaddleBadRequest(res, "Malformed URL encoding in subscription ID."));
+        return;
+      }
+      const entry = Object.hasOwn(snapshots, id) ? snapshots[id] : undefined;
       if (!entry || entry.resource !== "subscription") {
         recordAttempt(sendPaddleNotFound(res, "subscription", id));
         return;
@@ -340,8 +377,12 @@ export async function startPaddleOfflineMock(
     // GET /transactions/:id
     const txnGetMatch = /^\/transactions\/([^/]+)$/.exec(pathname);
     if (txnGetMatch) {
-      const id = decodeURIComponent(txnGetMatch[1]!);
-      const entry = snapshots[id];
+      const id = safeDecodePathParam(txnGetMatch[1]!);
+      if (id === null) {
+        recordAttempt(sendPaddleBadRequest(res, "Malformed URL encoding in transaction ID."));
+        return;
+      }
+      const entry = Object.hasOwn(snapshots, id) ? snapshots[id] : undefined;
       if (!entry || entry.resource !== "transaction") {
         recordAttempt(sendPaddleNotFound(res, "transaction", id));
         return;
@@ -396,8 +437,12 @@ export async function startPaddleOfflineMock(
     // GET /customers/:id
     const customerGetMatch = /^\/customers\/([^/]+)$/.exec(pathname);
     if (customerGetMatch) {
-      const id = decodeURIComponent(customerGetMatch[1]!);
-      const entry = snapshots[id];
+      const id = safeDecodePathParam(customerGetMatch[1]!);
+      if (id === null) {
+        recordAttempt(sendPaddleBadRequest(res, "Malformed URL encoding in customer ID."));
+        return;
+      }
+      const entry = Object.hasOwn(snapshots, id) ? snapshots[id] : undefined;
       if (!entry || entry.resource !== "customer") {
         recordAttempt(sendPaddleNotFound(res, "customer", id));
         return;

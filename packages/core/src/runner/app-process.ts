@@ -5,6 +5,8 @@ export interface StartAppProcessOptions {
   app: AppProcessConfig;
   /** Additional environment variables injected into the app process (e.g. CHARGEPROOF_PADDLE_API_URL). */
   env?: NodeJS.ProcessEnv;
+  /** Environment variable names stripped from the inherited parent env before merging `env`. */
+  stripEnvKeys?: readonly string[];
   /** Polling interval while waiting for `app.readyUrl` (default 250ms). */
   pollIntervalMs?: number;
 }
@@ -95,8 +97,14 @@ export async function startConfiguredAppProcess(
   const shell = isWin ? "cmd.exe" : "/bin/sh";
   const shellArgs = isWin ? ["/d", "/s", "/c", app.command] : ["-c", app.command];
 
+  const inheritedEnv: NodeJS.ProcessEnv = { ...process.env };
+  if (options.stripEnvKeys) {
+    for (const key of options.stripEnvKeys) {
+      delete inheritedEnv[key];
+    }
+  }
   const mergedEnv: NodeJS.ProcessEnv = {
-    ...process.env,
+    ...inheritedEnv,
     ...options.env,
   };
   // Preserve explicit NODE_ENV (including "production" so safety checks still fire if caller set it),

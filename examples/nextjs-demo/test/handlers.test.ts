@@ -350,11 +350,12 @@ describe("fixed webhook handler (real SQLite file, zero DB mocks)", () => {
     const subCreatedEvt = oooRecording.events.find((e) => e.type === "subscription.created")!;
 
     const newerRecording = JSON.parse(JSON.stringify(oooRecording)) as RecordingV1;
-    newerRecording.snapshots[subId]!.data["updated_at"] = "2026-12-19T12:00:00.000Z";
+    newerRecording.snapshots[subId]!.data["updated_at"] = "2026-12-19T12:00:00.03999Z";
     ((newerRecording.snapshots[subId]!.data["items"] as Array<{ price: { id: string } }>)[0]!).price.id = proPriceId;
 
     const olderRecording = JSON.parse(JSON.stringify(oooRecording)) as RecordingV1;
-    olderRecording.snapshots[subId]!.data["updated_at"] = "2026-12-19T11:00:00.000Z";
+    // Same millisecond, earlier microsecond (.03911Z < .03999Z): must NOT overwrite!
+    olderRecording.snapshots[subId]!.data["updated_at"] = "2026-12-19T12:00:00.03911Z";
     ((olderRecording.snapshots[subId]!.data["items"] as Array<{ price: { id: string } }>)[0]!).price.id = starterPriceId;
 
     const mock = await startPaddleOfflineMock({
@@ -382,7 +383,11 @@ describe("fixed webhook handler (real SQLite file, zero DB mocks)", () => {
         .prepare("SELECT price_id, updated_at FROM subscriptions WHERE id = ?")
         .get(subId) as { price_id: string; updated_at: string };
       expect(row.price_id).toBe(proPriceId);
-      expect(row.updated_at).toBe("2026-12-19T12:00:00.000Z");
+      expect(row.updated_at).toBe("2026-12-19T12:00:00.039990000Z");
+      const evtRow = verifyDb
+        .prepare("SELECT status FROM processed_events WHERE event_id = ?")
+        .get(subUpdatedEvt.id) as { status: string };
+      expect(evtRow.status).toBe("completed");
     } finally {
       verifyDb.close();
     }

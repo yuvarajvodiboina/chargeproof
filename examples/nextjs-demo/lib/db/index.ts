@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS credits (
 CREATE TABLE IF NOT EXISTS processed_events (
   event_id TEXT PRIMARY KEY,
   event_type TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'completed',
   processed_at TEXT NOT NULL
 );
 `;

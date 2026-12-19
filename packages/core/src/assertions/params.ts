@@ -402,7 +402,8 @@ export function compileParameterizedQuery(input: CompileQueryInput): CompiledQue
 
     // PostgreSQL dollar-quoted string literal: $$...$$ or $tag$...$tag$.
     // Positional params ($1, $2) start with a digit so they never match DOLLAR_QUOTE_OPEN_REGEX.
-    if (ch === "$") {
+    // Guard `prev` so Postgres identifiers containing `$tag$` are not misparsed as dollar-quotes.
+    if (ch === "$" && (prev === undefined || !/[A-Za-z0-9_$]/.test(prev))) {
       const tagMatch = DOLLAR_QUOTE_OPEN_REGEX.exec(query.slice(i));
       if (tagMatch) {
         const tag = tagMatch[0];
