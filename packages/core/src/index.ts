@@ -170,6 +170,7 @@ export {
 export {
   assertNoSecrets,
   REDACTED_PLACEHOLDER,
+  redactEmailAddress,
   redactRecording,
   redactValue,
   SecretLeakError,

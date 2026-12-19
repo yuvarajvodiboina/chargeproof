@@ -1,0 +1,10 @@
+title = "Chargeproof gitleaks configuration"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Synthetic dummy secret strings inside unit tests that verify live-key refusal and secret redaction guards (recordings and production source files are never allowlisted)."
+paths = [
+  '''\.test\.ts$''',
+]

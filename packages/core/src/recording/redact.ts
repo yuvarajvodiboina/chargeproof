@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { parseRecording, type RecordingV1 } from "./schema.js";
 
 export const REDACTED_PLACEHOLDER = "[REDACTED]";
@@ -52,8 +53,50 @@ const SECRET_VALUE_RULES: readonly SecretValueRule[] = [
   { name: "bearer_token", pattern: /\bBearer\s+[A-Za-z0-9._~+/=-]+\b/gi },
 ];
 
+const SAFE_SYNTHETIC_EMAIL_RE = /^chargeproof\+[A-Za-z0-9._-]+@example\.com$/i;
+const REDACTED_EMAIL_RE = /^customer-[0-9a-f]{8}@example\.invalid$/i;
+const EMAIL_IN_TEXT_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
+
+const PERSON_OR_ADDRESS_ID_RE = /^(ctm|cus|add|biz|pm|paymtd)_/;
+const PERSON_OR_ADDRESS_OBJECTS = new Set([
+  "customer",
+  "address",
+  "payment_method",
+  "charge",
+]);
+const PERSON_OR_ADDRESS_PARENT_KEYS = new Set([
+  "customer",
+  "customer_details",
+  "billing_details",
+  "shipping",
+  "shipping_details",
+  "address",
+  "card",
+  "recipient",
+]);
+const ADDRESS_PARENT_KEYS = new Set([
+  "address",
+  "billing_details",
+  "shipping",
+  "shipping_details",
+]);
+
 function isSensitiveKey(key: string): boolean {
   return SENSITIVE_KEY_PATTERNS.some((pattern) => pattern.test(key));
+}
+
+/**
+ * Replaces any email address that is not a Chargeproof synthetic email
+ * (`chargeproof+*@example.com`) with a deterministic RFC 2606 placeholder
+ * (`customer-<8hex>@example.invalid`).
+ */
+export function redactEmailAddress(email: string): string {
+  const trimmed = email.trim();
+  if (SAFE_SYNTHETIC_EMAIL_RE.test(trimmed) || REDACTED_EMAIL_RE.test(trimmed)) {
+    return trimmed;
+  }
+  const digest = createHash("sha256").update(trimmed.toLowerCase()).digest("hex").slice(0, 8);
+  return `customer-${digest}@example.invalid`;
 }
 
 function redactString(value: string): string {
@@ -61,6 +104,7 @@ function redactString(value: string): string {
   for (const rule of SECRET_VALUE_RULES) {
     result = result.replace(rule.pattern, REDACTED_PLACEHOLDER);
   }
+  result = result.replace(EMAIL_IN_TEXT_RE, (match) => redactEmailAddress(match));
   return result;
 }
 
@@ -79,13 +123,134 @@ function scrubCheckoutUrl(url: string): string {
   return redactString(url);
 }
 
-/**
- * Recursively clones and redacts sensitive keys, provider secret patterns, and seller
- * `checkout.url` domains while preserving safe Paddle IDs (ctm_, sub_, txn_, pro_, pri_,
- * add_, biz_, dsc_, paymtd_, evt_, ntf_) and Stripe IDs (cus_, sub_, in_, evt_, price_,
- * prod_, pm_, clock_).
- */
-export function redactValue<T>(value: T): T {
+function scrubManagementUrl(url: string): string {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+      if (parsed.searchParams.has("token")) {
+        parsed.searchParams.set("token", "redacted");
+      }
+      return parsed.toString();
+    }
+  } catch {
+    // Fall through to generic redaction if not a valid URL
+  }
+  return redactString(url);
+}
+
+function isPersonOrAddressObject(obj: Record<string, unknown>, parentKey?: string): boolean {
+  if (parentKey && PERSON_OR_ADDRESS_PARENT_KEYS.has(parentKey.toLowerCase())) {
+    return true;
+  }
+  const id = obj["id"];
+  if (typeof id === "string" && PERSON_OR_ADDRESS_ID_RE.test(id)) {
+    return true;
+  }
+  const objectType = obj["object"];
+  if (typeof objectType === "string" && PERSON_OR_ADDRESS_OBJECTS.has(objectType)) {
+    return true;
+  }
+  return false;
+}
+
+function isAddressObject(obj: Record<string, unknown>, parentKey?: string): boolean {
+  if (parentKey && ADDRESS_PARENT_KEYS.has(parentKey.toLowerCase())) {
+    return true;
+  }
+  const id = obj["id"];
+  if (typeof id === "string" && id.startsWith("add_")) {
+    return true;
+  }
+  return obj["object"] === "address";
+}
+
+function redactFieldValue(
+  key: string,
+  entry: unknown,
+  parentObj: Record<string, unknown>,
+  parentKey?: string,
+): unknown {
+  if (isSensitiveKey(key)) {
+    return entry === null ? null : REDACTED_PLACEHOLDER;
+  }
+
+  if (
+    key === "checkout" &&
+    entry !== null &&
+    typeof entry === "object" &&
+    !Array.isArray(entry)
+  ) {
+    const checkoutObj = redactValueInternal(entry as Record<string, unknown>, key);
+    if (typeof checkoutObj["url"] === "string") {
+      checkoutObj["url"] = scrubCheckoutUrl(checkoutObj["url"]);
+    }
+    return checkoutObj;
+  }
+
+  if (
+    key === "management_urls" &&
+    entry !== null &&
+    typeof entry === "object" &&
+    !Array.isArray(entry)
+  ) {
+    const urlsObj: Record<string, unknown> = {};
+    for (const [urlKey, urlVal] of Object.entries(entry as Record<string, unknown>)) {
+      urlsObj[urlKey] =
+        typeof urlVal === "string"
+          ? scrubManagementUrl(urlVal)
+          : redactValueInternal(urlVal, urlKey);
+    }
+    return urlsObj;
+  }
+
+  if (typeof entry === "string" && entry.trim().length > 0) {
+    const lowerKey = key.toLowerCase();
+
+    if (lowerKey === "cardholder_name") {
+      return "Chargeproof Test Cardholder";
+    }
+    if (lowerKey === "first_name") {
+      return "Chargeproof";
+    }
+    if (lowerKey === "last_name") {
+      return "Customer";
+    }
+    if (lowerKey === "phone" || lowerKey === "phone_number") {
+      return "+10000000000";
+    }
+    if (lowerKey === "first_line" || lowerKey === "line1") {
+      return entry === "100 Main St" ? entry : "100 Redacted St";
+    }
+    if (lowerKey === "second_line" || lowerKey === "line2") {
+      return "Suite 1";
+    }
+    if (lowerKey === "city") {
+      return entry === "New York" ? entry : "Testville";
+    }
+    if (lowerKey === "postal_code" || lowerKey === "zip") {
+      return entry === "10001" ? entry : "00000";
+    }
+
+    if (isAddressObject(parentObj, parentKey)) {
+      if (lowerKey === "region" || lowerKey === "state") {
+        return entry === "NY" ? entry : "TS";
+      }
+      if (lowerKey === "description" && !/^Chargeproof\b/i.test(entry)) {
+        return "Chargeproof Test Address";
+      }
+    }
+
+    if (isPersonOrAddressObject(parentObj, parentKey)) {
+      if ((lowerKey === "name" || lowerKey === "full_name") && !/^Chargeproof\b/i.test(entry)) {
+        return "Chargeproof Test Customer";
+      }
+    }
+  }
+
+  return redactValueInternal(entry, key);
+}
+
+function redactValueInternal<T>(value: T, parentKey?: string): T {
   if (value === null || value === undefined) {
     return value;
   }
@@ -95,33 +260,30 @@ export function redactValue<T>(value: T): T {
   }
 
   if (Array.isArray(value)) {
-    return value.map((item) => redactValue(item)) as T;
+    return value.map((item) => redactValueInternal(item, parentKey)) as T;
   }
 
   if (typeof value === "object") {
+    const obj = value as Record<string, unknown>;
     const output: Record<string, unknown> = {};
-    for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
-      if (isSensitiveKey(key)) {
-        output[key] = entry === null ? null : REDACTED_PLACEHOLDER;
-      } else if (
-        key === "checkout" &&
-        entry !== null &&
-        typeof entry === "object" &&
-        !Array.isArray(entry)
-      ) {
-        const checkoutObj = redactValue(entry as Record<string, unknown>);
-        if (typeof checkoutObj["url"] === "string") {
-          checkoutObj["url"] = scrubCheckoutUrl(checkoutObj["url"]);
-        }
-        output[key] = checkoutObj;
-      } else {
-        output[key] = redactValue(entry);
-      }
+    for (const [key, entry] of Object.entries(obj)) {
+      output[key] = redactFieldValue(key, entry, obj, parentKey);
     }
     return output as T;
   }
 
   return value;
+}
+
+/**
+ * Recursively clones and redacts sensitive keys, provider secret patterns, checkout PII
+ * (non-synthetic emails, customer/cardholder names, address fields), seller `checkout.url`
+ * domains, and signed `management_urls` tokens while preserving safe Paddle IDs (ctm_, sub_,
+ * txn_, pro_, pri_, add_, biz_, dsc_, paymtd_, evt_, ntf_) and Stripe IDs (cus_, sub_, in_,
+ * evt_, price_, prod_, pm_, clock_).
+ */
+export function redactValue<T>(value: T): T {
+  return redactValueInternal(value);
 }
 
 /**
@@ -143,8 +305,8 @@ export function assertNoSecrets(serializedJson: string): void {
 }
 
 /**
- * Redacts all sensitive fields from a recording, re-validates the RecordingV1 schema,
- * and asserts no secret patterns remain before disk serialization.
+ * Redacts all sensitive fields and checkout PII from a recording, re-validates the
+ * RecordingV1 schema, and asserts no secret patterns remain before disk serialization.
  */
 export function redactRecording(recording: RecordingV1): RecordingV1 {
   const redacted = redactValue(recording);

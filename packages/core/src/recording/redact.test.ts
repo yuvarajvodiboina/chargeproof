@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   assertNoSecrets,
   REDACTED_PLACEHOLDER,
+  redactEmailAddress,
   redactRecording,
   SecretLeakError,
 } from "./redact.js";
@@ -125,6 +126,107 @@ describe("redactRecording", () => {
     const redactedData = redacted.events[0]!.payload["data"] as Record<string, unknown>;
     expect(redactedData["checkout"]).toEqual({
       url: "https://checkout.chargeproof.invalid/pay?_ptxn=txn_01testtxn000000000000001",
+    });
+  });
+
+  it("deterministically redacts non-Chargeproof emails while preserving chargeproof+*@example.com and entity IDs", () => {
+    expect(redactEmailAddress("chargeproof+cp_run123@example.com")).toBe(
+      "chargeproof+cp_run123@example.com",
+    );
+
+    const hashedLower = redactEmailAddress("alice.buyer@example.invalid");
+    const hashedUpper = redactEmailAddress("ALICE.BUYER@example.invalid");
+    const hashedOther = redactEmailAddress("bob@example.invalid");
+
+    expect(hashedLower).toMatch(/^customer-[0-9a-f]{8}@example\.invalid$/);
+    expect(hashedLower).toBe(hashedUpper);
+    expect(hashedLower).not.toBe(hashedOther);
+    expect(redactEmailAddress(hashedLower)).toBe(hashedLower);
+
+    const base = makeBaseRecording();
+    base.snapshots["ctm_01testcust00000000000001"]!.data = {
+      id: "ctm_01testcust00000000000001",
+      email: "alice.buyer@example.invalid",
+      name: "Alice Personal Name",
+    };
+    base.snapshots["add_01testaddr00000000000001"] = {
+      resource: "address",
+      data: {
+        id: "add_01testaddr00000000000001",
+        customer_id: "ctm_01testcust00000000000001",
+        description: "Alice Home",
+        first_line: "42 Private Lane",
+        second_line: "Apt 9B",
+        city: "Bengaluru",
+        region: "KA",
+        postal_code: "560001",
+        country_code: "IN",
+      },
+    };
+    base.snapshots["pro_01testprod00000000000001"] = {
+      resource: "product",
+      data: {
+        id: "pro_01testprod00000000000001",
+        name: "Chargeproof Pro Plan",
+      },
+    };
+    base.snapshots["sub_01testsub000000000000001"]!.data["management_urls"] = {
+      update_payment_method:
+        "https://sandbox-customer-portal.paddle.com/cpl_01abc?action=update&subscription_id=sub_01testsub000000000000001&token=eyJhbGciOiJSUzI1NiJ9.payload.sig",
+      cancel:
+        "https://sandbox-customer-portal.paddle.com/cpl_01abc?action=cancel&subscription_id=sub_01testsub000000000000001&token=eyJhbGciOiJSUzI1NiJ9.payload.sig",
+    };
+    const firstPayloadData = base.events[0]!.payload["data"] as Record<string, unknown>;
+    firstPayloadData["customer_email"] = "alice.buyer@example.invalid";
+    firstPayloadData["payments"] = [
+      {
+        method_details: {
+          card: {
+            cardholder_name: "Alice Personal",
+            last4: "4242",
+          },
+        },
+      },
+    ];
+
+    const redacted = redactRecording(base);
+    const serialized = JSON.stringify(redacted);
+
+    expect(serialized).not.toContain("alice.buyer@example.invalid");
+    expect(serialized).not.toContain("Alice Personal");
+    expect(serialized).not.toContain("42 Private Lane");
+    expect(serialized).not.toContain("Apt 9B");
+    expect(serialized).not.toContain("Bengaluru");
+    expect(serialized).not.toContain("560001");
+    expect(serialized).not.toContain("eyJhbGciOiJSUzI1NiJ9");
+
+    // Deterministic placeholder matches across snapshot and event payload
+    expect(redacted.snapshots["ctm_01testcust00000000000001"]!.data["email"]).toBe(hashedLower);
+    expect(redacted.snapshots["ctm_01testcust00000000000001"]!.data["name"]).toBe(
+      "Chargeproof Test Customer",
+    );
+    expect(
+      (redacted.events[0]!.payload["data"] as Record<string, unknown>)["customer_email"],
+    ).toBe(hashedLower);
+    expect(redacted.snapshots["add_01testaddr00000000000001"]!.data).toMatchObject({
+      id: "add_01testaddr00000000000001",
+      customer_id: "ctm_01testcust00000000000001",
+      description: "Chargeproof Test Address",
+      first_line: "100 Redacted St",
+      second_line: "Suite 1",
+      city: "Testville",
+      region: "TS",
+      postal_code: "00000",
+    });
+    // Product name and all IDs remain intact
+    expect(redacted.snapshots["pro_01testprod00000000000001"]!.data["name"]).toBe(
+      "Chargeproof Pro Plan",
+    );
+    expect(redacted.snapshots["sub_01testsub000000000000001"]!.data["management_urls"]).toEqual({
+      update_payment_method:
+        "https://sandbox-customer-portal.paddle.com/cpl_01abc?action=update&subscription_id=sub_01testsub000000000000001&token=redacted",
+      cancel:
+        "https://sandbox-customer-portal.paddle.com/cpl_01abc?action=cancel&subscription_id=sub_01testsub000000000000001&token=redacted",
     });
   });
 });

@@ -2,7 +2,8 @@
 
 **Prove your billing webhooks survive production before your customers find out they don't.**
 
-[![CI](https://github.com/yuvarajvodiboina/chargeproof/actions/workflows/ci.yml/badge.svg)](https://github.com/yuvarajvodiboina/chargeproof/actions/workflows/ci.yml) [![npm version](https://img.shields.io/npm/v/chargeproof.svg)](https://www.npmjs.com/package/chargeproof) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
+[![CI](https://github.com/yuvarajvodiboina/chargeproof/actions/workflows/ci.yml/badge.svg)](https://github.com/yuvarajvodiboina/chargeproof/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
+<!-- TODO: Add npm version badge after publishing: [![npm version](https://img.shields.io/npm/v/chargeproof.svg)](https://www.npmjs.com/package/chargeproof) -->
 
 ![Chargeproof terminal demo: buggy handler failing duplicate-storm and out-of-order, then fixed handler passing 6/6](./docs/demo.gif)
 
