@@ -174,24 +174,31 @@ describe("chaos transforms (provider-neutral)", () => {
     expect(new Set(steps.map((s) => s.rawBody)).size).toBe(1);
   });
 
-  it("out-of-order shuffles real Paddle subscription events so subscription.updated arrives before subscription.created", () => {
+  it("out-of-order is adversarial by construction across 100 seeds even with multiple subscription.updated events", () => {
     const rec = makePaddleLifecycleRecording();
-    const plan = outOfOrderTransform(rec, { seed: 1337 });
 
-    expect(plan.provider).toBe("paddle");
-    expect(plan.waves[0]!.mode).toBe("sequential");
+    for (let seed = 1; seed <= 100; seed++) {
+      const plan = outOfOrderTransform(rec, { seed });
+      expect(plan.provider).toBe("paddle");
+      expect(plan.waves[0]!.mode).toBe("sequential");
 
-    const steps = plan.waves[0]!.steps;
-    expect(new Set(steps.map((s) => s.eventId))).toEqual(
-      new Set(rec.events.map((e) => e.id)),
-    );
+      const steps = plan.waves[0]!.steps;
+      expect(new Set(steps.map((s) => s.eventId))).toEqual(
+        new Set(rec.events.map((e) => e.id)),
+      );
 
-    const firstUpdateIdx = steps.findIndex((s) => s.eventType === "subscription.updated");
-    const firstAnchorIdx = steps.findIndex(
-      (s) => s.eventType === "subscription.created" || s.eventType === "subscription.activated",
-    );
-    expect(firstUpdateIdx).toBeGreaterThanOrEqual(0);
-    expect(firstAnchorIdx).toBeGreaterThan(firstUpdateIdx);
+      let lastUpdateIdx = -1;
+      let lastAnchorIdx = -1;
+      for (let i = 0; i < steps.length; i++) {
+        const t = steps[i]!.eventType;
+        if (t === "subscription.updated") lastUpdateIdx = i;
+        if (t === "subscription.created" || t === "subscription.activated") lastAnchorIdx = i;
+      }
+
+      // Every newer mutation must arrive strictly BEFORE the final stale creation/activation anchor.
+      expect(lastUpdateIdx).toBeGreaterThanOrEqual(0);
+      expect(lastAnchorIdx).toBeGreaterThan(lastUpdateIdx);
+    }
   });
 
   it("out-of-order is reproducible for the same seed and produces different orders across different seeds", () => {

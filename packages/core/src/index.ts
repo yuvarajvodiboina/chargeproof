@@ -328,6 +328,22 @@ export {
 } from "./runner/orchestrator.js";
 
 export {
+  EXIT_ASSERTION_FAILURE,
+  EXIT_INFRA_ERROR,
+  EXIT_PASS,
+  resolveEnabledScenarios,
+  runTestSuite,
+  type ChargeproofExitCode,
+  type RunTestSuiteOptions,
+  type TestSuiteResult,
+} from "./runner/suite.js";
+
+export {
   formatTerminalReport,
   type TerminalReportOptions,
 } from "./reporting/terminal.js";
+
+export { formatHtmlReport } from "./reporting/html.js";
+export { formatJunitXml } from "./reporting/junit.js";
+export { formatGitHubStepSummary } from "./reporting/github-summary.js";
+export { formatJsonReport } from "./reporting/json.js";

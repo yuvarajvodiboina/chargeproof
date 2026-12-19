@@ -3,6 +3,7 @@ import { installSqliteWarningFilter, PROVIDER_NAMES, SCENARIO_NAMES } from "@cha
 import { runCleanupCommand } from "./commands/cleanup.js";
 import { runRecordCommand } from "./commands/record.js";
 import { runReplayCommand } from "./commands/run.js";
+import { runTestCommand } from "./commands/test.js";
 import { getCliVersion } from "./version.js";
 
 // Suppress ONLY Node's SQLite ExperimentalWarning before any SQLite usage.
@@ -61,10 +62,7 @@ async function main(): Promise<void> {
   }
 
   if (command === "test") {
-    process.stderr.write(
-      `The "test" headless CI runner is scheduled for Phase 5. Use "chargeproof run <scenario>" for now.\n`,
-    );
-    process.exitCode = 1;
+    process.exitCode = await runTestCommand(args.slice(1));
     return;
   }
 

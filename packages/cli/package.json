@@ -5,7 +5,7 @@
   "engines": {
     "node": ">=22.16"
   },
-  "description": "Prove your Stripe webhooks survive production before your customers find out they don't.",
+  "description": "Prove your billing webhooks survive production before your customers find out they don't.",
   "bin": {
     "chargeproof": "./dist/bin.js"
   },
@@ -15,7 +15,6 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@chargeproof/core": "workspace:*",
     "@clack/prompts": "^1.9.0",
     "@paddle/paddle-node-sdk": "^3.13.0",
     "stripe": "^23.3.0",
@@ -34,6 +33,7 @@
     }
   },
   "devDependencies": {
+    "@chargeproof/core": "workspace:*",
     "tsup": "^8.5.1"
   }
 }

@@ -82,6 +82,7 @@ export interface DeliveryAttemptResult {
   responseBody: string;
   signatureHeaderName: string;
   signatureHeader: string;
+  signedTimestamp: number;
   bodyByteLength: number;
   passedExpectations: boolean;
   failureReasons: string[];

@@ -4,6 +4,7 @@ import path from "node:path";
 import {
   installSqliteWarningFilter,
   loadRecording,
+  outOfOrderTransform,
   PINNED_PADDLE_API_VERSION,
   signPaddlePayload,
   startPaddleOfflineMock,
@@ -11,6 +12,7 @@ import {
   type RecordingV1,
 } from "@chargeproof/core";
 import { afterEach, describe, expect, it } from "vitest";
+import { POST as buggyWebhookPost } from "../app/api/webhooks/buggy/route";
 import { POST as fixedWebhookPost } from "../app/api/webhooks/fixed/route";
 import { closeDemoDb } from "../lib/db";
 
@@ -222,5 +224,55 @@ describe("fixed webhook handler (real SQLite file, zero DB mocks)", () => {
     ]);
     expect(requestLog.every((r) => r.paddleVersion === PINNED_PADDLE_API_VERSION)).toBe(true);
     expect(mock.getWarnings()).toEqual([]);
+  });
+
+  it("adversarial by construction: buggy handler fails out-of-order across 25 distinct seeds", async () => {
+    const tmpDir = mkdtempSync(path.join(os.tmpdir(), "chargeproof-demo-25seeds-"));
+    tempDirs.push(tmpDir);
+    const dbPath = path.join(tmpDir, "out-of-order-seeds.sqlite");
+
+    const oooRecording = loadRecording(RECORDINGS_DIR, "out-of-order");
+    const subId = String(oooRecording.metadata.objects["subscriptionId"]);
+    const expectedProPriceId = String(oooRecording.metadata.expectedFinalState["priceId"]);
+    const starterPriceId = String(oooRecording.metadata.objects["starterPriceId"]);
+
+    setEnv({
+      DEMO_DATABASE_PATH: dbPath,
+      CHARGEPROOF_PADDLE_API_URL: "http://127.0.0.1:14380",
+      PADDLE_SANDBOX_API_KEY: DUMMY_SANDBOX_KEY,
+      PADDLE_WEBHOOK_SECRET: TEST_WEBHOOK_SECRET,
+      NODE_ENV: "test",
+    });
+
+    for (let seed = 1; seed <= 25; seed++) {
+      // Clear tables before each seed against the real SQLite file.
+      const clearDb = new DatabaseSync(dbPath, { timeout: 5000 });
+      try {
+        clearDb.exec(
+          "CREATE TABLE IF NOT EXISTS subscriptions (id TEXT PRIMARY KEY, customer_id TEXT NOT NULL, status TEXT NOT NULL, price_id TEXT NOT NULL, has_access INTEGER NOT NULL, updated_at TEXT NOT NULL); DELETE FROM subscriptions;",
+        );
+      } finally {
+        clearDb.close();
+      }
+
+      const plan = outOfOrderTransform(oooRecording, { seed });
+      for (const step of plan.waves[0]!.steps) {
+        const res = await buggyWebhookPost(
+          makeSignedRequest(step.rawBody, TEST_WEBHOOK_SECRET),
+        );
+        expect(res.status).toBe(200);
+      }
+
+      const verifyDb = new DatabaseSync(dbPath, { readOnly: true });
+      try {
+        const row = verifyDb
+          .prepare("SELECT price_id FROM subscriptions WHERE id = ?")
+          .get(subId) as { price_id: string } | undefined;
+        expect(row?.price_id).toBe(starterPriceId);
+        expect(row?.price_id).not.toBe(expectedProPriceId);
+      } finally {
+        verifyDb.close();
+      }
+    }
   });
 });

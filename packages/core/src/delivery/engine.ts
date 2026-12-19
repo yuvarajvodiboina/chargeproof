@@ -105,6 +105,7 @@ interface PreparedStepDispatch {
   bodyToSend: string;
   signatureHeaderName: string;
   signatureHeader: string;
+  signedTimestamp: number;
 }
 
 async function dispatchStep(
@@ -120,7 +121,7 @@ async function dispatchStep(
     userAgent: string;
   },
 ): Promise<DeliveryAttemptResult> {
-  const { step, waveId, bodyToSend, signatureHeaderName, signatureHeader } = dispatch;
+  const { step, waveId, bodyToSend, signatureHeaderName, signatureHeader, signedTimestamp } = dispatch;
   const bodyByteLength = Buffer.byteLength(bodyToSend, "utf8");
   const headers: Record<string, string> = {
     "content-type": "application/json",
@@ -179,6 +180,7 @@ async function dispatchStep(
     responseBody,
     signatureHeaderName,
     signatureHeader,
+    signedTimestamp,
     bodyByteLength,
     passedExpectations: failureReasons.length === 0,
     failureReasons,
@@ -247,6 +249,7 @@ export async function executeDeliveryPlan(
           bodyToSend: signed.bodyToSend,
           signatureHeaderName: signed.headerName,
           signatureHeader: signed.headerValue,
+          signedTimestamp: signed.timestamp,
         };
       });
 
@@ -274,6 +277,7 @@ export async function executeDeliveryPlan(
             bodyToSend: signed.bodyToSend,
             signatureHeaderName: signed.headerName,
             signatureHeader: signed.headerValue,
+            signedTimestamp: signed.timestamp,
           },
           dispatchContext,
         );

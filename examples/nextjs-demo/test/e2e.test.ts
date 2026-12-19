@@ -4,10 +4,13 @@ import os from "node:os";
 import path from "node:path";
 import {
   DEFAULT_PADDLE_MOCK_PORT,
+  installSqliteWarningFilter,
   loadConfig,
   loadRecording,
+  runDatabaseReset,
   runScenario,
   SCENARIO_NAMES,
+  signPaddlePayload,
   startConfiguredAppProcess,
   startPaddleOfflineMock,
   type ManagedAppProcess,
@@ -17,6 +20,9 @@ import {
   type ScenarioRunResult,
 } from "@chargeproof/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+installSqliteWarningFilter();
+const { DatabaseSync } = await import("node:sqlite");
 
 const DEMO_DIR = path.resolve(import.meta.dirname, "..");
 const DEMO_CONFIG_PATH = path.join(DEMO_DIR, ".chargeproof.json");
@@ -264,5 +270,102 @@ describe("Chargeproof end-to-end (Next.js 16 production build + offline Paddle m
       expect(normalizeForDeterminism(fixedRun2)).toEqual(normalizeForDeterminism(fixedRun1));
     },
     120_000,
+  );
+
+  it(
+    "proves cross-process SQLite idempotency across 4 separate next start OS processes sharing one SQLite file",
+    async () => {
+      const extraApps: ManagedAppProcess[] = [];
+      const allPorts: number[] = [appPort];
+
+      try {
+        // Spawn 3 additional independent `next start` OS processes (4 total) sharing `dbPath` & mockServer.
+        const extraPorts = await Promise.all([
+          allocateFreeLocalPort(),
+          allocateFreeLocalPort(),
+          allocateFreeLocalPort(),
+        ]);
+
+        const startedExtras = await Promise.all(
+          extraPorts.map((port) =>
+            startConfiguredAppProcess({
+              app: {
+                command: "pnpm start",
+                cwd: DEMO_DIR,
+                readyUrl: `http://127.0.0.1:${port}/checkout`,
+                readyTimeoutMs: 30_000,
+              },
+              env: {
+                PORT: String(port),
+                NODE_ENV: "test",
+                CHARGEPROOF_PADDLE_API_URL: mockServer!.url,
+                PADDLE_SANDBOX_API_KEY: E2E_DUMMY_API_KEY,
+                PADDLE_WEBHOOK_SECRET: E2E_WEBHOOK_SECRET,
+                DEMO_DATABASE_PATH: dbPath,
+              },
+            }),
+          ),
+        );
+        extraApps.push(...startedExtras);
+        allPorts.push(...extraPorts);
+
+        const dupRecording = loadRecording(loaded.config.recordingsDir, "duplicate-storm");
+        mockServer!.setRecording(dupRecording);
+        const billedEvent = dupRecording.events.find((e) => e.type === "transaction.billed")!;
+        const rawBody = JSON.stringify(billedEvent.payload);
+
+        const fireAcrossAll4Processes = async (
+          handlerPath: "/api/webhooks/fixed" | "/api/webhooks/buggy",
+        ) => {
+          await runDatabaseReset({
+            reset: loaded.config.reset!,
+            database: { dialect: "sqlite", dbPath },
+          });
+
+          const signed = signPaddlePayload({ rawBody, secret: E2E_WEBHOOK_SECRET });
+          // 2 simultaneous requests per process = 8 concurrent HTTP POSTs across 4 distinct OS processes.
+          const targets = [...allPorts, ...allPorts];
+          const responses = await Promise.all(
+            targets.map((port) =>
+              fetch(`http://127.0.0.1:${port}${handlerPath}`, {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  [signed.headerName]: signed.headerValue,
+                },
+                body: rawBody,
+              }),
+            ),
+          );
+
+          expect(responses.every((r) => r.status === 200)).toBe(true);
+
+          const verifyDb = new DatabaseSync(dbPath, { readOnly: true });
+          try {
+            const creditsRow = verifyDb.prepare("SELECT count(*) AS n FROM credits").get() as {
+              n: number;
+            };
+            const processedRow = verifyDb
+              .prepare("SELECT count(*) AS n FROM processed_events")
+              .get() as { n: number };
+            return { credits: creditsRow.n, processedEvents: processedRow.n };
+          } finally {
+            verifyDb.close();
+          }
+        };
+
+        // Fixed handler across 4 separate OS processes: MUST grant exactly 1 credit!
+        const fixedCounts = await fireAcrossAll4Processes("/api/webhooks/fixed");
+        expect(fixedCounts.credits).toBe(1);
+        expect(fixedCounts.processedEvents).toBe(1);
+
+        // Buggy handler across 4 separate OS processes: creates > 1 credit rows!
+        const buggyCounts = await fireAcrossAll4Processes("/api/webhooks/buggy");
+        expect(buggyCounts.credits).toBeGreaterThan(1);
+      } finally {
+        await Promise.all(extraApps.map((proc) => proc.stop()));
+      }
+    },
+    90_000,
   );
 });

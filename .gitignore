@@ -8,4 +8,5 @@ dist/
 .env.local
 coverage/
 chargeproof-report.html
+chargeproof-junit.xml
 *.tsbuildinfo

@@ -7,8 +7,10 @@ export default defineConfig({
   platform: "node",
   dts: false,
   clean: true,
+  removeNodeProtocol: false,
   noExternal: ["@chargeproof/core"],
   external: [
+    "node:sqlite",
     "@clack/prompts",
     "@paddle/paddle-node-sdk",
     "better-sqlite3",

@@ -68,6 +68,15 @@ function sameEventOrder(
   return a.every((event, i) => event.id === b[i]!.id);
 }
 
+function findLastIndex<T>(items: readonly T[], predicate: (item: T) => boolean): number {
+  for (let i = items.length - 1; i >= 0; i--) {
+    if (predicate(items[i]!)) {
+      return i;
+    }
+  }
+  return -1;
+}
+
 function isAdversariallyOutOfOrder(
   candidate: readonly RecordingEvent[],
   baseline: readonly RecordingEvent[],
@@ -85,12 +94,15 @@ function isAdversariallyOutOfOrder(
   const anchorSet = new Set(anchors);
   const mutationSet = new Set(mutations);
 
-  const anchorIndex = candidate.findIndex((e) => anchorSet.has(e.type));
+  const hasAnchor = baseline.some((e) => anchorSet.has(e.type));
   const hasLaterMutation = baseline.some((e) => mutationSet.has(e.type));
 
-  if (anchorIndex !== -1 && hasLaterMutation) {
-    const firstMutationIndex = candidate.findIndex((e) => mutationSet.has(e.type));
-    return firstMutationIndex !== -1 && firstMutationIndex < anchorIndex;
+  if (hasAnchor && hasLaterMutation) {
+    // Adversarial by construction: EVERY newer mutation must arrive strictly BEFORE
+    // the final stale creation/activation anchor so arrival-order handlers always regress.
+    const lastAnchorIndex = findLastIndex(candidate, (e) => anchorSet.has(e.type));
+    const lastMutationIndex = findLastIndex(candidate, (e) => mutationSet.has(e.type));
+    return lastMutationIndex !== -1 && lastAnchorIndex !== -1 && lastMutationIndex < lastAnchorIndex;
   }
 
   return true;
@@ -174,16 +186,14 @@ export function outOfOrderTransform(
     if (found) {
       ordered = found;
     } else {
+      const anchorSet = new Set(createdAnchors);
       const mutationSet = new Set(laterMutations);
-      const latestMutationIdx = [...baseline]
-        .reverse()
-        .findIndex((e) => mutationSet.has(e.type));
+      const staleAnchor = baseline.find((e) => anchorSet.has(e.type));
+      const hasMutation = baseline.some((e) => mutationSet.has(e.type));
 
-      if (latestMutationIdx !== -1) {
-        const realIdx = baseline.length - 1 - latestMutationIdx;
-        const promoted = baseline[realIdx]!;
-        const rest = baseline.filter((_, i) => i !== realIdx);
-        ordered = [promoted, ...prng.shuffle(rest)];
+      if (staleAnchor && hasMutation) {
+        const rest = prng.shuffle(baseline.filter((e) => e.id !== staleAnchor.id));
+        ordered = [...rest, staleAnchor];
       } else {
         ordered = [...baseline].reverse();
       }
