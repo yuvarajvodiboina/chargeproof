@@ -1,3 +1,4 @@
+import { annotateIdsInValue } from "../recording/labels.js";
 import { assertNoSecrets, redactValue } from "../recording/redact.js";
 import type { TestSuiteResult } from "../runner/suite.js";
 
@@ -29,10 +30,14 @@ export function formatGitHubStepSummary(suite: TestSuiteResult): string {
     const first = sc.failures[0];
     let failText = "—";
     if (first) {
-      failText =
-        first.kind === "assertion"
-          ? `${first.assertionName} (expected \`${JSON.stringify(first.expected)}\`, actual \`${JSON.stringify(first.actual)}\`)`
-          : `${first.label} (${first.actual})`;
+      if (first.kind === "assertion") {
+        const labels = first.idLabels ?? sc.idLabels;
+        const expectedText = JSON.stringify(annotateIdsInValue(first.expected, labels));
+        const actualText = JSON.stringify(annotateIdsInValue(first.actual, labels));
+        failText = `${first.assertionName} (expected \`${expectedText}\`, actual \`${actualText}\`)`;
+      } else {
+        failText = `${first.label} (${first.actual})`;
+      }
     }
     const syntheticSuffix = sc.delivery.attempts.some((a) => a.synthetic) ? " `[synthetic]`" : "";
     lines.push(

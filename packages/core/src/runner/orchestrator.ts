@@ -18,6 +18,7 @@ import type { ResolvedDatabaseConnection } from "../config/loader.js";
 import type { AssertionConfig, ResetConfig } from "../config/schema.js";
 import { executeDeliveryPlan } from "../delivery/engine.js";
 import { DEFAULT_PROVIDER } from "../providers/registry.js";
+import { buildRecordingIdLabels } from "../recording/labels.js";
 import type { RecordingV1 } from "../recording/schema.js";
 import type { ProviderName, ScenarioName } from "../types.js";
 
@@ -120,6 +121,9 @@ export async function runScenario(
     }
   }
 
+  const idLabels = buildRecordingIdLabels(options.recording);
+  const hasIdLabels = Object.keys(idLabels).length > 0;
+
   let assertionResults: AssertionResult[] = [];
 
   if (options.assertions.length > 0) {
@@ -144,6 +148,9 @@ export async function runScenario(
 
     for (const res of assertionResults) {
       if (res.failure) {
+        if (hasIdLabels) {
+          res.failure.idLabels = idLabels;
+        }
         failures.push(res.failure);
       }
     }
@@ -158,6 +165,7 @@ export async function runScenario(
     seed,
     endpoint: options.endpoint,
     synthesizedFields: options.recording?.metadata.synthesizedFields ?? [],
+    ...(hasIdLabels ? { idLabels } : {}),
     startedAt,
     finishedAt,
     durationMs,

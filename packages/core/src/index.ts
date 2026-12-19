@@ -176,6 +176,11 @@ export {
 } from "./recording/redact.js";
 
 export {
+  annotateIdsInValue,
+  buildRecordingIdLabels,
+} from "./recording/labels.js";
+
+export {
   loadRecording,
   resolveRecordingPath,
   saveRecording,
@@ -340,6 +345,7 @@ export {
 
 export {
   formatTerminalReport,
+  formatTerminalSuiteSummary,
   type TerminalReportOptions,
 } from "./reporting/terminal.js";
 

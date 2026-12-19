@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { AssertionResult, ScenarioRunResult } from "../assertions/types.js";
 import { getScenarioDefinition } from "../chaos/registry.js";
 import { getProviderAdapter } from "../providers/registry.js";
+import { annotateIdsInValue } from "../recording/labels.js";
 import { assertNoSecrets, redactValue } from "../recording/redact.js";
 import type { TestSuiteResult } from "../runner/suite.js";
 import { CHARGEPROOF_VERSION } from "../types.js";
@@ -564,21 +565,26 @@ function renderProvenanceBadges(scenario: ScenarioRunResult): string {
   return badges.join(" ");
 }
 
-function renderAssertionBlock(assertion: AssertionResult): string {
+function renderAssertionBlock(
+  assertion: AssertionResult,
+  idLabels?: Readonly<Record<string, string>>,
+): string {
   const statusClass = assertion.passed ? "is-pass" : "is-fail";
   const badgeClass = assertion.passed ? "badge-pass" : "badge-fail";
   const badgeLabel = assertion.passed ? "PASS" : "FAIL";
+  const labels = assertion.failure?.idLabels ?? idLabels;
+  const annotatedParams = annotateIdsInValue(assertion.boundParams, labels);
 
   const failureDetails = assertion.failure
     ? `<p><strong>Reason:</strong> ${escapeHtml(assertion.failure.reason)}</p>
        <div class="diff-grid">
          <div>
            <strong>Expected</strong>
-           <pre>${escapeHtml(JSON.stringify(assertion.failure.expected, null, 2))}</pre>
+           <pre>${escapeHtml(JSON.stringify(annotateIdsInValue(assertion.failure.expected, labels), null, 2))}</pre>
          </div>
          <div>
            <strong>Actual</strong>
-           <pre>${escapeHtml(JSON.stringify(assertion.failure.actual, null, 2))}</pre>
+           <pre>${escapeHtml(JSON.stringify(annotateIdsInValue(assertion.failure.actual, labels), null, 2))}</pre>
          </div>
        </div>
        <div class="fix-hint"><strong>Suggested fix:</strong> ${escapeHtml(assertion.failure.suggestedFix)}</div>`
@@ -590,7 +596,7 @@ function renderAssertionBlock(assertion: AssertionResult): string {
       <strong>${escapeHtml(assertion.name)}</strong>
       <span class="muted">(${assertion.attempts} poll${assertion.attempts === 1 ? "" : "s"}, ${Math.round(assertion.elapsedMs)}ms, ${escapeHtml(assertion.mode)})</span>
     </div>
-    <pre>${escapeHtml(assertion.query)}${assertion.boundParams.length > 0 ? `\n-- params: ${escapeHtml(JSON.stringify(assertion.boundParams))}` : ""}</pre>
+    <pre>${escapeHtml(assertion.query)}${assertion.boundParams.length > 0 ? `\n-- params: ${escapeHtml(JSON.stringify(annotatedParams))}` : ""}</pre>
     ${failureDetails}
   </div>`;
 }
@@ -643,7 +649,7 @@ function renderScenarioCard(scenario: ScenarioRunResult, mode: "offline" | "live
 
   const assertionsHtml =
     scenario.assertions.length > 0
-      ? scenario.assertions.map(renderAssertionBlock).join("\n")
+      ? scenario.assertions.map((a) => renderAssertionBlock(a, scenario.idLabels)).join("\n")
       : '<p class="muted">No database assertions configured for this scenario.</p>';
 
   return `<details class="scenario-card ${cardClass}"${openAttr}>
@@ -734,7 +740,7 @@ export function formatHtmlReport(suite: TestSuiteResult): string {
       const firstFailure = sc.failures[0];
       const failureSummary = firstFailure
         ? firstFailure.kind === "assertion"
-          ? `${firstFailure.assertionName}: ${firstFailure.reason}`
+          ? `${firstFailure.assertionName} (expected ${JSON.stringify(annotateIdsInValue(firstFailure.expected, firstFailure.idLabels ?? sc.idLabels))}, actual ${JSON.stringify(annotateIdsInValue(firstFailure.actual, firstFailure.idLabels ?? sc.idLabels))})`
           : `${firstFailure.label}: ${firstFailure.actual}`
         : "—";
 

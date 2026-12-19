@@ -23,6 +23,8 @@ export interface AssertionFailureDetail {
   elapsedMs: number;
   reason: string;
   suggestedFix: string;
+  /** Optional map of provider ID -> human label from recording metadata/snapshots. */
+  idLabels?: Record<string, string>;
 }
 
 export interface DeliveryFailureDetail {
@@ -35,6 +37,8 @@ export interface DeliveryFailureDetail {
   actual: string;
   reason: string;
   suggestedFix: string;
+  /** Optional map of provider ID -> human label from recording metadata/snapshots. */
+  idLabels?: Record<string, string>;
 }
 
 export type ScenarioFailureDetail = AssertionFailureDetail | DeliveryFailureDetail;
@@ -59,6 +63,8 @@ export interface ScenarioRunResult {
   seed: number;
   endpoint: string;
   synthesizedFields: string[];
+  /** Optional map of provider ID -> human label from recording metadata/snapshots. */
+  idLabels?: Record<string, string>;
   startedAt: string;
   finishedAt: string;
   durationMs: number;

@@ -8,6 +8,7 @@ import {
   formatJsonReport,
   formatJunitXml,
   formatTerminalReport,
+  formatTerminalSuiteSummary,
   loadConfig,
   runTestSuite,
 } from "@chargeproof/core";
@@ -23,6 +24,7 @@ Options:
   -e, --endpoint <url>    Override webhook endpoint URL
   -s, --seed <seed>       Deterministic PRNG seed applied across all scenarios
   --live                  Opt into live sandbox API calls instead of the offline snapshot mock
+  --compact               Print concise suite summary table and failure diagnostics only
   --json                  Output machine-readable JSON report to stdout
   --html <path>           Write a self-contained static HTML report to <path>
   --junit <path>          Write a JUnit XML report to <path>
@@ -53,6 +55,7 @@ export async function runTestCommand(argv: string[]): Promise<number> {
     endpoint?: string;
     seed?: string;
     live: boolean;
+    compact: boolean;
     json: boolean;
     html?: string;
     junit?: string;
@@ -67,6 +70,7 @@ export async function runTestCommand(argv: string[]): Promise<number> {
         endpoint: { type: "string", short: "e" },
         seed: { type: "string", short: "s" },
         live: { type: "boolean", default: false },
+        compact: { type: "boolean", default: false },
         json: { type: "boolean", default: false },
         html: { type: "string" },
         junit: { type: "string" },
@@ -114,9 +118,11 @@ export async function runTestCommand(argv: string[]): Promise<number> {
     if (values.json) {
       process.stdout.write(formatJsonReport(suite));
     } else {
-      for (const sc of suite.scenarios) {
-        process.stdout.write(formatTerminalReport(sc));
-        process.stdout.write("\n");
+      if (!values.compact) {
+        for (const sc of suite.scenarios) {
+          process.stdout.write(formatTerminalReport(sc));
+          process.stdout.write("\n");
+        }
       }
 
       if (suite.warnings.length > 0) {
@@ -125,6 +131,9 @@ export async function runTestCommand(argv: string[]): Promise<number> {
         }
         process.stdout.write("\n");
       }
+
+      process.stdout.write(formatTerminalSuiteSummary(suite));
+      process.stdout.write("\n");
 
       const verdict = suite.passed ? "PASS" : "FAIL";
       process.stdout.write(

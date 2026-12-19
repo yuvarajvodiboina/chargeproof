@@ -2,6 +2,8 @@ import { formatFailureReport } from "../assertions/diagnostics.js";
 import type { ScenarioRunResult } from "../assertions/types.js";
 import { getScenarioDefinition } from "../chaos/registry.js";
 import { getProviderAdapter } from "../providers/registry.js";
+import { annotateIdsInValue } from "../recording/labels.js";
+import type { TestSuiteResult } from "../runner/suite.js";
 
 export interface TerminalReportOptions {
   warnings?: readonly string[];
@@ -12,7 +14,14 @@ function shouldUseColor(explicit?: boolean): boolean {
   if (explicit !== undefined) {
     return explicit;
   }
-  if (process.env["NO_COLOR"] !== undefined || process.env["CI"] === "true") {
+  if (process.env["NO_COLOR"] !== undefined) {
+    return false;
+  }
+  const forceColor = process.env["FORCE_COLOR"];
+  if (forceColor !== undefined && forceColor !== "0" && forceColor.toLowerCase() !== "false") {
+    return true;
+  }
+  if (process.env["CI"] === "true") {
     return false;
   }
   return Boolean(process.stdout.isTTY);
@@ -127,6 +136,64 @@ export function formatTerminalReport(
         .map((line) => `    ${line}`)
         .join("\n");
       lines.push(formatted);
+    }
+  }
+
+  return `${lines.join("\n")}\n`;
+}
+
+/**
+ * Formats a compact per-scenario suite summary table with colorized PASS/FAIL badges,
+ * human-labeled expected vs actual failure diffs, and suggested fixes.
+ */
+export function formatTerminalSuiteSummary(
+  suite: TestSuiteResult,
+  options: TerminalReportOptions = {},
+): string {
+  const c = makePalette(shouldUseColor(options.color));
+  const lines: string[] = [];
+
+  lines.push(
+    c.bold(
+      `Suite Summary (${suite.provider} · ${suite.mode} · ${Math.round(suite.durationMs)}ms)`,
+    ),
+  );
+
+  for (const sc of suite.scenarios) {
+    const mark = sc.passed ? c.green("✓") : c.red("✗");
+    const badge = sc.passed ? c.green("PASS") : c.red("FAIL");
+    const nameCol = sc.scenario.padEnd(19);
+    const msCol = `${Math.round(sc.durationMs)}ms`.padStart(6);
+    const isSynthetic = sc.delivery.attempts.some((a) => a.synthetic === true);
+    const synthTag = isSynthetic ? ` ${c.yellow("[synthetic]")}` : "";
+
+    if (sc.passed) {
+      const passedCount = sc.assertions.filter((a) => a.passed).length;
+      const totalCount = sc.assertions.length;
+      const detail =
+        totalCount > 0
+          ? c.dim(`${passedCount}/${totalCount} assertion${totalCount === 1 ? "" : "s"}`)
+          : c.dim(`${sc.delivery.attempts.length} deliveries`);
+      lines.push(`  ${mark} ${nameCol} ${badge}  ${c.dim(msCol)}  ${detail}${synthTag}`);
+    } else {
+      const first = sc.failures[0];
+      let detail = "failed";
+      let fix: string | null = null;
+      if (first) {
+        if (first.kind === "assertion") {
+          const labels = first.idLabels ?? sc.idLabels;
+          const expectedText = JSON.stringify(annotateIdsInValue(first.expected, labels));
+          const actualText = JSON.stringify(annotateIdsInValue(first.actual, labels));
+          detail = `expected ${expectedText}, actual ${actualText}`;
+        } else {
+          detail = `${first.label}: ${first.actual}`;
+        }
+        fix = first.suggestedFix;
+      }
+      lines.push(`  ${mark} ${c.bold(nameCol)} ${badge}  ${c.dim(msCol)}  ${c.red(detail)}${synthTag}`);
+      if (fix) {
+        lines.push(`      ${c.dim(`Fix: ${fix}`)}`);
+      }
     }
   }
 

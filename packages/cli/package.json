@@ -2,6 +2,28 @@
   "name": "chargeproof",
   "version": "0.1.0",
   "type": "module",
+  "license": "MIT",
+  "author": "Yuvaraj Vodiboina",
+  "homepage": "https://github.com/yuvarajvodiboina/chargeproof#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yuvarajvodiboina/chargeproof.git",
+    "directory": "packages/cli"
+  },
+  "bugs": {
+    "url": "https://github.com/yuvarajvodiboina/chargeproof/issues"
+  },
+  "keywords": [
+    "webhooks",
+    "paddle",
+    "stripe",
+    "nextjs",
+    "chaos-testing",
+    "billing",
+    "idempotency",
+    "testing",
+    "cli"
+  ],
   "engines": {
     "node": ">=22.16"
   },
@@ -9,9 +31,13 @@
   "bin": {
     "chargeproof": "./dist/bin.js"
   },
-  "files": ["dist"],
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
-    "build": "tsup",
+    "build": "tsup && node scripts/stage-meta.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {

@@ -1,4 +1,5 @@
 import type { AssertionExpect } from "../config/schema.js";
+import { annotateIdsInValue } from "../recording/labels.js";
 import type { ProviderName, ScenarioName } from "../types.js";
 import type { ScenarioFailureDetail } from "./types.js";
 
@@ -136,13 +137,17 @@ export function formatFailureReport(failure: ScenarioFailureDetail): string {
     ].join("\n");
   }
 
+  const annotatedParams = annotateIdsInValue(failure.boundParams, failure.idLabels);
+  const annotatedExpected = annotateIdsInValue(failure.expected, failure.idLabels);
+  const annotatedActual = annotateIdsInValue(failure.actual, failure.idLabels);
+
   return [
     `FAIL [${failure.scenario}] assertion "${failure.assertionName}" (${failure.attempts} poll attempt(s), ${Math.round(failure.elapsedMs)}ms)`,
     `  Reason:   ${failure.reason}`,
     `  Query:    ${failure.query}`,
-    `  Params:   ${JSON.stringify(failure.boundParams)}`,
-    `  Expected: ${JSON.stringify(failure.expected)}`,
-    `  Actual:   ${JSON.stringify(failure.actual)}`,
+    `  Params:   ${JSON.stringify(annotatedParams)}`,
+    `  Expected: ${JSON.stringify(annotatedExpected)}`,
+    `  Actual:   ${JSON.stringify(annotatedActual)}`,
     `  Seed:     ${failure.seed} (reproduce with: chargeproof run ${failure.scenario} --seed ${failure.seed})`,
     `  Fix:      ${failure.suggestedFix}`,
   ].join("\n");

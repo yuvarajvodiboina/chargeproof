@@ -170,7 +170,17 @@ export async function runTestSuite(options: RunTestSuiteOptions): Promise<TestSu
     }
 
     if (config.app && options.manageApp !== false) {
-      const alreadyReady = await isUrlReachable(config.app.readyUrl);
+      let probeUrl = config.app.readyUrl;
+      if (options.endpoint) {
+        try {
+          const epOrigin = new URL(options.endpoint).origin;
+          const readyPath = new URL(config.app.readyUrl).pathname;
+          probeUrl = `${epOrigin}${readyPath}`;
+        } catch {
+          probeUrl = config.app.readyUrl;
+        }
+      }
+      const alreadyReady = await isUrlReachable(probeUrl);
       if (!alreadyReady) {
         const appEnv: NodeJS.ProcessEnv = {
           [config.webhookSecretEnv]: webhookSecret,
