@@ -29,10 +29,17 @@ CREATE TABLE IF NOT EXISTS credits (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS credit_grants (
+  transaction_id TEXT PRIMARY KEY,
+  event_id TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS processed_events (
   event_id TEXT PRIMARY KEY,
   event_type TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'completed',
+  claimed_at TEXT NOT NULL,
   processed_at TEXT NOT NULL
 );
 `;
@@ -92,4 +99,4 @@ export function closeDemoDb(): void {
   }
 }
 
-export { credits, processedEvents, statusToHasAccess, subscriptions } from "./schema";
+export { creditGrants, credits, processedEvents, statusToHasAccess, subscriptions } from "./schema";

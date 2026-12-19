@@ -208,7 +208,8 @@ describe("Chargeproof end-to-end (Next.js 16 production build + offline Paddle m
       expect(buggyRun1["replay-attack"].passed).toBe(true);
       expect(buggyRun1["unknown-events"].passed).toBe(true);
 
-      // Verify exact buggy failure reasons (5 credits for 1 event; Starter overwrote Pro).
+      // Verify exact buggy failure reasons (5 credits for 1 event with HTTP 200; Starter overwrote Pro).
+      expect(buggyRun1["duplicate-storm"].stepStatuses).toEqual([200, 200, 200, 200, 200]);
       expect(buggyRun1["duplicate-storm"].assertionResults[0]?.actual).toEqual([{ n: 5 }]);
       const oooRecording = loadRecording(loaded.config.recordingsDir, "out-of-order");
       expect(buggyRun1["out-of-order"].assertionResults[0]?.actual?.[0]?.["price_id"]).toBe(

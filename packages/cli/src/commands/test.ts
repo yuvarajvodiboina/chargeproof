@@ -28,6 +28,7 @@ Options:
   --json                  Output machine-readable JSON report to stdout
   --html <path>           Write a self-contained static HTML report to <path>
   --junit <path>          Write a JUnit XML report to <path>
+  --verbose               Print diagnostic details (e.g. stripped live-key env var names) to stderr
   -h, --help              Show help
 
 Exit codes:
@@ -59,6 +60,7 @@ export async function runTestCommand(argv: string[]): Promise<number> {
     json: boolean;
     html?: string;
     junit?: string;
+    verbose: boolean;
     help: boolean;
   };
 
@@ -74,6 +76,7 @@ export async function runTestCommand(argv: string[]): Promise<number> {
         json: { type: "boolean", default: false },
         html: { type: "string" },
         junit: { type: "string" },
+        verbose: { type: "boolean", default: false },
         help: { type: "boolean", short: "h", default: false },
       },
       allowPositionals: false,
@@ -99,6 +102,13 @@ export async function runTestCommand(argv: string[]): Promise<number> {
       endpoint: values.endpoint,
       seed: values.seed,
       live: values.live,
+      onEnvStripped: values.verbose
+        ? (names) => {
+            process.stderr.write(
+              `Stripped live/sensitive env var(s) from child app process: ${names.join(", ")}\n`,
+            );
+          }
+        : undefined,
     });
 
     if (values.html) {

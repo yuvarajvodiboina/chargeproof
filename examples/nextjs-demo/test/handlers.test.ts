@@ -308,6 +308,9 @@ describe("fixed webhook handler (real SQLite file, zero DB mocks)", () => {
     try {
       expect((midDb.prepare("SELECT count(*) AS n FROM credits").get() as { n: number }).n).toBe(0);
       expect(
+        (midDb.prepare("SELECT count(*) AS n FROM credit_grants").get() as { n: number }).n,
+      ).toBe(0);
+      expect(
         (midDb.prepare("SELECT count(*) AS n FROM processed_events").get() as { n: number }).n,
       ).toBe(0);
       expect(
@@ -317,7 +320,7 @@ describe("fixed webhook handler (real SQLite file, zero DB mocks)", () => {
       midDb.close();
     }
 
-    // Retry with valid snapshots succeeds with exactly 1 credit, 1 processed_events row, and 1 subscription row.
+    // Retry with valid snapshots succeeds with exactly 1 credit, 1 credit_grants row, 1 processed_events row, and 1 subscription row.
     emptyMock.setRecording(dupRecording);
     const retryRes = await fixedWebhookPost(makeSignedRequest(rawBody, TEST_WEBHOOK_SECRET));
     expect(retryRes.status).toBe(200);
@@ -325,6 +328,9 @@ describe("fixed webhook handler (real SQLite file, zero DB mocks)", () => {
     const finalDb = new DatabaseSync(dbPath, { readOnly: true });
     try {
       expect((finalDb.prepare("SELECT count(*) AS n FROM credits").get() as { n: number }).n).toBe(1);
+      expect(
+        (finalDb.prepare("SELECT count(*) AS n FROM credit_grants").get() as { n: number }).n,
+      ).toBe(1);
       expect(
         (finalDb.prepare("SELECT count(*) AS n FROM processed_events").get() as { n: number }).n,
       ).toBe(1);
@@ -390,6 +396,209 @@ describe("fixed webhook handler (real SQLite file, zero DB mocks)", () => {
       expect(evtRow.status).toBe("completed");
     } finally {
       verifyDb.close();
+    }
+  });
+
+  it("skips pending claims within the 60s lease, reclaims expired pending claims after crash, and keeps exactly 1 credit", async () => {
+    const tmpDir = mkdtempSync(path.join(os.tmpdir(), "chargeproof-demo-lease-"));
+    tempDirs.push(tmpDir);
+    const dbPath = path.join(tmpDir, "lease.sqlite");
+
+    const dupRecording = loadRecording(RECORDINGS_DIR, "duplicate-storm");
+    const billedEvent = dupRecording.events.find((e) => e.type === "transaction.billed")!;
+    const rawBody = JSON.stringify(billedEvent.payload);
+    const txnData = billedEvent.payload["data"] as {
+      id: string;
+      customer_id: string;
+      subscription_id?: string | null;
+    };
+
+    const mock = await startPaddleOfflineMock({
+      recording: dupRecording,
+      port: 0,
+      env: { NODE_ENV: "test" },
+    });
+    mocks.push(mock);
+
+    setEnv({
+      DEMO_DATABASE_PATH: dbPath,
+      CHARGEPROOF_PADDLE_API_URL: mock.url,
+      PADDLE_SANDBOX_API_KEY: DUMMY_SANDBOX_KEY,
+      PADDLE_WEBHOOK_SECRET: TEST_WEBHOOK_SECRET,
+      NODE_ENV: "test",
+    });
+
+    // Seed the exact state left behind if a worker crashed right after the claim transaction
+    // committed (pending event + credit_grants + credits committed, subscription not yet synced).
+    const recentClaimIso = new Date(Date.now() - 10_000).toISOString();
+    const expiredClaimIso = new Date(Date.now() - 61_000).toISOString();
+    const seedDb = new DatabaseSync(dbPath, { timeout: 5000 });
+    try {
+      seedDb.exec(`
+        CREATE TABLE IF NOT EXISTS subscriptions (id TEXT PRIMARY KEY, customer_id TEXT NOT NULL, status TEXT NOT NULL, price_id TEXT NOT NULL, has_access INTEGER NOT NULL, updated_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS credits (id INTEGER PRIMARY KEY AUTOINCREMENT, customer_id TEXT NOT NULL, transaction_id TEXT NOT NULL, subscription_id TEXT, amount INTEGER NOT NULL DEFAULT 1, event_id TEXT NOT NULL, created_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS credit_grants (transaction_id TEXT PRIMARY KEY, event_id TEXT NOT NULL, created_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS processed_events (event_id TEXT PRIMARY KEY, event_type TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'completed', claimed_at TEXT NOT NULL, processed_at TEXT NOT NULL);
+      `);
+      seedDb
+        .prepare(
+          "INSERT INTO processed_events (event_id, event_type, status, claimed_at, processed_at) VALUES (?, ?, 'pending', ?, ?)",
+        )
+        .run(billedEvent.id, billedEvent.type, recentClaimIso, recentClaimIso);
+      seedDb
+        .prepare("INSERT INTO credit_grants (transaction_id, event_id, created_at) VALUES (?, ?, ?)")
+        .run(txnData.id, billedEvent.id, recentClaimIso);
+      seedDb
+        .prepare(
+          "INSERT INTO credits (customer_id, transaction_id, subscription_id, amount, event_id, created_at) VALUES (?, ?, ?, 1, ?, ?)",
+        )
+        .run(txnData.customer_id, txnData.id, txnData.subscription_id ?? null, billedEvent.id, recentClaimIso);
+    } finally {
+      seedDb.close();
+    }
+
+    // 1. Redelivery WITHIN the 60s lease must be skipped without touching Paddle or DB.
+    const withinRes = await fixedWebhookPost(makeSignedRequest(rawBody, TEST_WEBHOOK_SECRET));
+    expect(withinRes.status).toBe(200);
+    expect(await withinRes.json()).toEqual({ received: true, duplicate: true, handler: "fixed" });
+    expect(mock.getRequestLog()).toHaveLength(0);
+
+    const midDb = new DatabaseSync(dbPath, { readOnly: true });
+    try {
+      const evt = midDb
+        .prepare("SELECT status FROM processed_events WHERE event_id = ?")
+        .get(billedEvent.id) as { status: string };
+      expect(evt.status).toBe("pending");
+      expect((midDb.prepare("SELECT count(*) AS n FROM subscriptions").get() as { n: number }).n).toBe(0);
+      expect((midDb.prepare("SELECT count(*) AS n FROM credits").get() as { n: number }).n).toBe(1);
+      expect((midDb.prepare("SELECT count(*) AS n FROM credit_grants").get() as { n: number }).n).toBe(1);
+    } finally {
+      midDb.close();
+    }
+
+    // 2. Age `claimed_at` past the 60s lease and redeliver: must reclaim, sync subscription,
+    // mark completed, and grant ZERO additional credits because credit_grants already exists.
+    const expireDb = new DatabaseSync(dbPath, { timeout: 5000 });
+    try {
+      expireDb
+        .prepare("UPDATE processed_events SET claimed_at = ? WHERE event_id = ?")
+        .run(expiredClaimIso, billedEvent.id);
+    } finally {
+      expireDb.close();
+    }
+
+    const reclaimRes = await fixedWebhookPost(makeSignedRequest(rawBody, TEST_WEBHOOK_SECRET));
+    expect(reclaimRes.status).toBe(200);
+    expect(await reclaimRes.json()).toEqual({ received: true, handler: "fixed" });
+    const mockCountAfterReclaim = mock.getRequestLog().length;
+    expect(mockCountAfterReclaim).toBeGreaterThan(0);
+
+    // 3. Duplicate redelivery AFTER reclaim completion must be skipped and keep exactly 1 credit.
+    const dupAfterRes = await fixedWebhookPost(makeSignedRequest(rawBody, TEST_WEBHOOK_SECRET));
+    expect(dupAfterRes.status).toBe(200);
+    expect(await dupAfterRes.json()).toEqual({ received: true, duplicate: true, handler: "fixed" });
+    expect(mock.getRequestLog()).toHaveLength(mockCountAfterReclaim);
+
+    const finalDb = new DatabaseSync(dbPath, { readOnly: true });
+    try {
+      const evt = finalDb
+        .prepare("SELECT status FROM processed_events WHERE event_id = ?")
+        .get(billedEvent.id) as { status: string };
+      expect(evt.status).toBe("completed");
+      expect((finalDb.prepare("SELECT count(*) AS n FROM subscriptions").get() as { n: number }).n).toBe(1);
+      expect((finalDb.prepare("SELECT count(*) AS n FROM credits").get() as { n: number }).n).toBe(1);
+      expect((finalDb.prepare("SELECT count(*) AS n FROM credit_grants").get() as { n: number }).n).toBe(1);
+    } finally {
+      finalDb.close();
+    }
+  });
+
+  it("prevents a second credit when a reclaimed event fails transiently or a distinct event shares the same transaction_id", async () => {
+    const tmpDir = mkdtempSync(path.join(os.tmpdir(), "chargeproof-demo-grant-guard-"));
+    tempDirs.push(tmpDir);
+    const dbPath = path.join(tmpDir, "grant-guard.sqlite");
+
+    const dupRecording = loadRecording(RECORDINGS_DIR, "duplicate-storm");
+    const billedEvent = dupRecording.events.find((e) => e.type === "transaction.billed")!;
+    const rawBilled = JSON.stringify(billedEvent.payload);
+    const txnData = billedEvent.payload["data"] as { id: string; customer_id: string };
+
+    // Start with empty snapshots so the reclaimed attempt fails transiently with 502.
+    const mock = await startPaddleOfflineMock({
+      recording: { ...dupRecording, snapshots: {} },
+      port: 0,
+      env: { NODE_ENV: "test" },
+    });
+    mocks.push(mock);
+
+    setEnv({
+      DEMO_DATABASE_PATH: dbPath,
+      CHARGEPROOF_PADDLE_API_URL: mock.url,
+      PADDLE_SANDBOX_API_KEY: DUMMY_SANDBOX_KEY,
+      PADDLE_WEBHOOK_SECRET: TEST_WEBHOOK_SECRET,
+      NODE_ENV: "test",
+    });
+
+    const expiredClaimIso = new Date(Date.now() - 61_000).toISOString();
+    const seedDb = new DatabaseSync(dbPath, { timeout: 5000 });
+    try {
+      seedDb.exec(`
+        CREATE TABLE IF NOT EXISTS subscriptions (id TEXT PRIMARY KEY, customer_id TEXT NOT NULL, status TEXT NOT NULL, price_id TEXT NOT NULL, has_access INTEGER NOT NULL, updated_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS credits (id INTEGER PRIMARY KEY AUTOINCREMENT, customer_id TEXT NOT NULL, transaction_id TEXT NOT NULL, subscription_id TEXT, amount INTEGER NOT NULL DEFAULT 1, event_id TEXT NOT NULL, created_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS credit_grants (transaction_id TEXT PRIMARY KEY, event_id TEXT NOT NULL, created_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS processed_events (event_id TEXT PRIMARY KEY, event_type TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'completed', claimed_at TEXT NOT NULL, processed_at TEXT NOT NULL);
+      `);
+      seedDb
+        .prepare(
+          "INSERT INTO processed_events (event_id, event_type, status, claimed_at, processed_at) VALUES (?, ?, 'pending', ?, ?)",
+        )
+        .run(billedEvent.id, billedEvent.type, expiredClaimIso, expiredClaimIso);
+    } finally {
+      seedDb.close();
+    }
+
+    // Reclaimed attempt grants credit + hits 502 -> rolls back its own grant and releases lease immediately.
+    const failedReclaim = await fixedWebhookPost(makeSignedRequest(rawBilled, TEST_WEBHOOK_SECRET));
+    expect(failedReclaim.status).toBe(502);
+
+    const afterFailDb = new DatabaseSync(dbPath, { readOnly: true });
+    try {
+      expect((afterFailDb.prepare("SELECT count(*) AS n FROM credits").get() as { n: number }).n).toBe(0);
+      expect((afterFailDb.prepare("SELECT count(*) AS n FROM credit_grants").get() as { n: number }).n).toBe(0);
+      const evt = afterFailDb
+        .prepare("SELECT status, claimed_at FROM processed_events WHERE event_id = ?")
+        .get(billedEvent.id) as { status: string; claimed_at: string };
+      expect(evt.status).toBe("pending");
+      expect(evt.claimed_at).toBe("1970-01-01T00:00:00.000Z");
+    } finally {
+      afterFailDb.close();
+    }
+
+    // Retry immediately with snapshots restored -> succeeds with 1 credit and completed status.
+    mock.setRecording(dupRecording);
+    const okReclaim = await fixedWebhookPost(makeSignedRequest(rawBilled, TEST_WEBHOOK_SECRET));
+    expect(okReclaim.status).toBe(200);
+
+    // A separate event_id (`transaction.paid`) for the SAME transaction_id must NOT insert a second credit.
+    const paidPayload = structuredClone(billedEvent.payload);
+    paidPayload["event_id"] = "evt_01different_event_same_txn";
+    paidPayload["event_type"] = "transaction.paid";
+    const paidRes = await fixedWebhookPost(
+      makeSignedRequest(JSON.stringify(paidPayload), TEST_WEBHOOK_SECRET),
+    );
+    expect(paidRes.status).toBe(200);
+
+    const finalDb = new DatabaseSync(dbPath, { readOnly: true });
+    try {
+      expect((finalDb.prepare("SELECT count(*) AS n FROM credits").get() as { n: number }).n).toBe(1);
+      expect((finalDb.prepare("SELECT count(*) AS n FROM credit_grants").get() as { n: number }).n).toBe(1);
+      const grant = finalDb
+        .prepare("SELECT transaction_id, event_id FROM credit_grants WHERE transaction_id = ?")
+        .get(txnData.id) as { transaction_id: string; event_id: string };
+      expect(grant.event_id).toBe(billedEvent.id);
+      expect((finalDb.prepare("SELECT count(*) AS n FROM processed_events").get() as { n: number }).n).toBe(2);
+    } finally {
+      finalDb.close();
     }
   });
 });

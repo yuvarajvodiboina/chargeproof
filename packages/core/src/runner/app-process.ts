@@ -1,12 +1,23 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import type { AppProcessConfig } from "../config/schema.js";
 
+const LIVE_SECRET_VALUE_PREFIXES = ["pdl_live_", "sk_live_", "rk_live_"] as const;
+
 export interface StartAppProcessOptions {
   app: AppProcessConfig;
   /** Additional environment variables injected into the app process (e.g. CHARGEPROOF_PADDLE_API_URL). */
   env?: NodeJS.ProcessEnv;
+  /** Parent environment to inherit from (defaults to `process.env`). */
+  parentEnv?: NodeJS.ProcessEnv;
   /** Environment variable names stripped from the inherited parent env before merging `env`. */
   stripEnvKeys?: readonly string[];
+  /**
+   * Strip any inherited env var whose value starts with `pdl_live_`, `sk_live_`, or
+   * `rk_live_`, regardless of variable name (default: `true`).
+   */
+  stripLiveSecretValues?: boolean;
+  /** Called with the sorted names (never values) of env vars stripped from the inherited env. */
+  onEnvStripped?: (names: readonly string[]) => void;
   /** Polling interval while waiting for `app.readyUrl` (default 250ms). */
   pollIntervalMs?: number;
 }
@@ -14,6 +25,8 @@ export interface StartAppProcessOptions {
 export interface ManagedAppProcess {
   readonly readyUrl: string;
   readonly command: string;
+  /** Sorted names (never values) of env vars stripped from the inherited parent env. */
+  readonly strippedEnvVars: readonly string[];
   stop(): Promise<void>;
   getLogs(): string;
 }
@@ -97,11 +110,31 @@ export async function startConfiguredAppProcess(
   const shell = isWin ? "cmd.exe" : "/bin/sh";
   const shellArgs = isWin ? ["/d", "/s", "/c", app.command] : ["-c", app.command];
 
-  const inheritedEnv: NodeJS.ProcessEnv = { ...process.env };
+  const inheritedEnv: NodeJS.ProcessEnv = { ...(options.parentEnv ?? process.env) };
+  const stripped = new Set<string>();
   if (options.stripEnvKeys) {
     for (const key of options.stripEnvKeys) {
-      delete inheritedEnv[key];
+      if (Object.hasOwn(inheritedEnv, key)) {
+        delete inheritedEnv[key];
+        stripped.add(key);
+      }
     }
+  }
+  if (options.stripLiveSecretValues !== false) {
+    for (const [key, value] of Object.entries(inheritedEnv)) {
+      if (typeof value !== "string") {
+        continue;
+      }
+      const normalized = value.trimStart();
+      if (LIVE_SECRET_VALUE_PREFIXES.some((prefix) => normalized.startsWith(prefix))) {
+        delete inheritedEnv[key];
+        stripped.add(key);
+      }
+    }
+  }
+  const strippedEnvVars = Array.from(stripped).sort();
+  if (strippedEnvVars.length > 0) {
+    options.onEnvStripped?.(strippedEnvVars);
   }
   const mergedEnv: NodeJS.ProcessEnv = {
     ...inheritedEnv,
@@ -181,6 +214,7 @@ export async function startConfiguredAppProcess(
         return {
           readyUrl: app.readyUrl,
           command: app.command,
+          strippedEnvVars,
           stop,
           getLogs: () => logLines.join("\n"),
         };

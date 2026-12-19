@@ -42,7 +42,8 @@ function renderRunHelp(): string {
     `  -e, --endpoint <url>    Override webhook endpoint URL\n` +
     `  -s, --seed <seed>       Deterministic PRNG seed to reproduce exact shuffle/jitter\n` +
     `  -r, --recording <path>  Override recording JSON path or name\n` +
-    `  --offline               Start local snapshot mock server (and configured app if not already running)\n\n` +
+    `  --offline               Start local snapshot mock server (and configured app if not already running)\n` +
+    `  --verbose               Print diagnostic details (e.g. stripped live-key env var names) to stderr\n\n` +
     `Exit codes:\n` +
     `  0   Scenario passed\n` +
     `  1   Assertion or delivery status/latency failure\n` +
@@ -59,6 +60,7 @@ export async function runReplayCommand(argv: string[]): Promise<number> {
     seed?: string;
     recording?: string;
     offline: boolean;
+    verbose: boolean;
     help: boolean;
   };
   let positionals: string[];
@@ -72,6 +74,7 @@ export async function runReplayCommand(argv: string[]): Promise<number> {
         seed: { type: "string", short: "s" },
         recording: { type: "string", short: "r" },
         offline: { type: "boolean", default: false },
+        verbose: { type: "boolean", default: false },
         help: { type: "boolean", short: "h", default: false },
       },
       allowPositionals: true,
@@ -218,6 +221,13 @@ export async function runReplayCommand(argv: string[]): Promise<number> {
                 "STRIPE_LIVE_KEY",
                 "STRIPE_TEST_KEY",
               ],
+              onEnvStripped: values.verbose
+                ? (names) => {
+                    process.stderr.write(
+                      `Stripped live/sensitive env var(s) from child app process: ${names.join(", ")}\n`,
+                    );
+                  }
+                : undefined,
             });
           }
         }

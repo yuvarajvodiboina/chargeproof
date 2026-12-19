@@ -69,6 +69,8 @@ export interface RunTestSuiteOptions {
   handleSignals?: boolean;
   /** Optional progress callback for CLI stderr logging. */
   onScenarioComplete?: (result: ScenarioRunResult) => void;
+  /** Called with the sorted names (never values) of env vars stripped from the child app env. */
+  onEnvStripped?: (names: readonly string[]) => void;
   /** Optional fetch override for unit tests. */
   fetchImpl?: typeof fetch;
   /** Optional DB adapter override for unit tests. */
@@ -213,8 +215,10 @@ export async function runTestSuite(options: RunTestSuiteOptions): Promise<TestSu
         }
         managedApp = await startConfiguredAppProcess({
           app: config.app,
+          parentEnv: env,
           env: appEnv,
           stripEnvKeys,
+          onEnvStripped: options.onEnvStripped,
         });
       }
     }

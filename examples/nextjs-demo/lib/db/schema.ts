@@ -29,13 +29,27 @@ export const credits = sqliteTable("credits", {
 });
 
 /**
- * Deduplication table enforcing exactly-once webhook processing via a PRIMARY KEY
- * (UNIQUE constraint) on `event_id`.
+ * Unique ledger guard ensuring a given Paddle transaction (`txn_...`) can grant
+ * credits at most once in the fixed handler, even across lease reclaims or retries.
+ * Kept separate from `credits` so `/api/webhooks/buggy` can still demonstrate
+ * duplicate credit rows against the shared `credits` table.
+ */
+export const creditGrants = sqliteTable("credit_grants", {
+  transactionId: text("transaction_id").primaryKey(),
+  eventId: text("event_id").notNull(),
+  createdAt: text("created_at").notNull(),
+});
+
+/**
+ * Deduplication and lease table enforcing at-most-once concurrent webhook processing
+ * via a PRIMARY KEY (UNIQUE constraint) on `event_id`. Crashed `pending` claims can
+ * be atomically reclaimed once `claimed_at` is older than the lease timeout.
  */
 export const processedEvents = sqliteTable("processed_events", {
   eventId: text("event_id").primaryKey(),
   eventType: text("event_type").notNull(),
   status: text("status").notNull().default("completed"),
+  claimedAt: text("claimed_at").notNull(),
   processedAt: text("processed_at").notNull(),
 });
 
