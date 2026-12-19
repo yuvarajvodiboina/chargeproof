@@ -185,6 +185,7 @@ export {
   loadRecording,
   resolveRecordingPath,
   saveRecording,
+  writeValidatedRecording,
 } from "./recording/store.js";
 
 export {
@@ -323,6 +324,8 @@ export {
 } from "./assertions/evaluator.js";
 
 export {
+  installSignalCleanup,
+  resolveAppProbeUrl,
   startConfiguredAppProcess,
   type ManagedAppProcess,
   type StartAppProcessOptions,

@@ -1,0 +1,91 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    name: Publish chargeproof to npm (OIDC Trusted Publishing)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: chargeproof
+          POSTGRES_PASSWORD: chargeproof_ci_password
+          POSTGRES_DB: chargeproof_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U chargeproof -d chargeproof_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup pnpm (reads packageManager from package.json)
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: pnpm
+
+      - name: Verify release tag matches packages/cli/package.json version
+        shell: bash
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          PKG_VERSION="$(node -p "require('./packages/cli/package.json').version")"
+          if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
+            echo "Error: tag ${GITHUB_REF_NAME} (version ${TAG_VERSION}) does not match packages/cli/package.json (${PKG_VERSION})." >&2
+            exit 1
+          fi
+          echo "Release tag matches package version: ${PKG_VERSION}"
+
+      - name: Ensure npm >= 11.5.1 for OIDC trusted publishing
+        shell: bash
+        run: |
+          NPM_VERSION="$(npm --version)"
+          echo "Detected npm ${NPM_VERSION}"
+          node -e '
+            const [maj, min, pat] = process.argv[1].split(".").map(Number);
+            const ok = maj > 11 || (maj === 11 && (min > 5 || (min === 5 && pat >= 1)));
+            process.exit(ok ? 0 : 1);
+          ' "$NPM_VERSION" || npm install -g npm@latest
+          echo "Using npm $(npm --version)"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Dependency audit
+        run: pnpm audit
+
+      - name: Build packages and demo app
+        run: pnpm build
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Run unit, Postgres, and Next.js demo E2E tests
+        env:
+          DATABASE_URL: postgresql://chargeproof:chargeproof_ci_password@127.0.0.1:5432/chargeproof_test
+        run: pnpm test
+
+      - name: Published-package tarball smoke test
+        run: pnpm test:pack
+
+      - name: Publish packages/cli to npm with provenance (no NPM_TOKEN)
+        working-directory: packages/cli
+        run: npm publish --provenance --access public

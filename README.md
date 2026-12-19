@@ -37,9 +37,10 @@ Zero Paddle or Stripe API keys required — the demo recordings are committed in
 ```bash
 git clone https://github.com/yuvarajvodiboina/chargeproof.git
 cd chargeproof
-pnpm install && pnpm build
+pnpm install && pnpm --filter @chargeproof/core build && pnpm --filter chargeproof build
 
 # 1. Watch the buggy handler fail duplicate-storm (5 credits) and out-of-order (starter vs pro):
+#    (`chargeproof test` builds and starts examples/nextjs-demo automatically via `app.command`)
 PADDLE_WEBHOOK_SECRET=pdl_ntfset_demo_secret \
   pnpm chargeproof test --compact \
   -c examples/nextjs-demo/.chargeproof.json \

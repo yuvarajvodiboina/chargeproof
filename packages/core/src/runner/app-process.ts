@@ -20,6 +20,51 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+/**
+ * Computes the readiness probe URL for a configured app, honoring an overridden
+ * `--endpoint` origin while keeping `readyUrl`'s pathname.
+ */
+export function resolveAppProbeUrl(readyUrl: string, endpoint?: string): string {
+  if (!endpoint) {
+    return readyUrl;
+  }
+  try {
+    const epOrigin = new URL(endpoint).origin;
+    const readyPath = new URL(readyUrl).pathname;
+    return `${epOrigin}${readyPath}`;
+  } catch {
+    return readyUrl;
+  }
+}
+
+/**
+ * Registers SIGINT/SIGTERM cleanup hooks so interrupting `chargeproof test` or
+ * `chargeproof run` stops managed child processes and local mock servers cleanly
+ * instead of orphaning them. Returns a disposer to call inside `finally`.
+ */
+export function installSignalCleanup(cleanup: () => Promise<void>): () => void {
+  let triggered = false;
+
+  const makeHandler = (code: number) => () => {
+    if (triggered) return;
+    triggered = true;
+    void cleanup().finally(() => {
+      process.exit(code);
+    });
+  };
+
+  const onSigint = makeHandler(130);
+  const onSigterm = makeHandler(143);
+
+  process.once("SIGINT", onSigint);
+  process.once("SIGTERM", onSigterm);
+
+  return () => {
+    process.off("SIGINT", onSigint);
+    process.off("SIGTERM", onSigterm);
+  };
+}
+
 function terminateChildTree(child: ChildProcess, signal: NodeJS.Signals): void {
   if (!child.pid) {
     return;

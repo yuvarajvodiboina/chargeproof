@@ -15,7 +15,12 @@ import { getProviderAdapter } from "../providers/registry.js";
 import type { RecordingV1 } from "../recording/schema.js";
 import { loadRecording } from "../recording/store.js";
 import { SCENARIO_NAMES, type ProviderName, type ScenarioName } from "../types.js";
-import { startConfiguredAppProcess, type ManagedAppProcess } from "./app-process.js";
+import {
+  installSignalCleanup,
+  resolveAppProbeUrl,
+  startConfiguredAppProcess,
+  type ManagedAppProcess,
+} from "./app-process.js";
 import { runScenario } from "./orchestrator.js";
 
 /** All configured scenarios passed. */
@@ -60,6 +65,8 @@ export interface RunTestSuiteOptions {
   manageApp?: boolean;
   /** Optional environment override (defaults to `process.env`). */
   env?: NodeJS.ProcessEnv;
+  /** Whether to install SIGINT/SIGTERM cleanup handlers (default: true). */
+  handleSignals?: boolean;
   /** Optional progress callback for CLI stderr logging. */
   onScenarioComplete?: (result: ScenarioRunResult) => void;
   /** Optional fetch override for unit tests. */
@@ -156,6 +163,22 @@ export async function runTestSuite(options: RunTestSuiteOptions): Promise<TestSu
   let mockServer: PaddleOfflineMockServer | null = null;
   let managedApp: ManagedAppProcess | null = null;
 
+  const stopResources = async () => {
+    const appToStop = managedApp;
+    const mockToClose = mockServer;
+    managedApp = null;
+    mockServer = null;
+    if (appToStop) {
+      await appToStop.stop();
+    }
+    if (mockToClose) {
+      await mockToClose.close();
+    }
+  };
+
+  const disposeSignals =
+    options.handleSignals === false ? () => undefined : installSignalCleanup(stopResources);
+
   try {
     if (mode === "offline") {
       if (activeProvider !== "paddle") {
@@ -170,16 +193,7 @@ export async function runTestSuite(options: RunTestSuiteOptions): Promise<TestSu
     }
 
     if (config.app && options.manageApp !== false) {
-      let probeUrl = config.app.readyUrl;
-      if (options.endpoint) {
-        try {
-          const epOrigin = new URL(options.endpoint).origin;
-          const readyPath = new URL(config.app.readyUrl).pathname;
-          probeUrl = `${epOrigin}${readyPath}`;
-        } catch {
-          probeUrl = config.app.readyUrl;
-        }
-      }
+      const probeUrl = resolveAppProbeUrl(config.app.readyUrl, options.endpoint);
       const alreadyReady = await isUrlReachable(probeUrl);
       if (!alreadyReady) {
         const appEnv: NodeJS.ProcessEnv = {
@@ -266,11 +280,7 @@ export async function runTestSuite(options: RunTestSuiteOptions): Promise<TestSu
       scenarios: scenarioResults,
     };
   } finally {
-    if (managedApp) {
-      await managedApp.stop();
-    }
-    if (mockServer) {
-      await mockServer.close();
-    }
+    disposeSignals();
+    await stopResources();
   }
 }

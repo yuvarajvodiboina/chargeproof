@@ -129,19 +129,22 @@ describe("redactRecording", () => {
     });
   });
 
-  it("deterministically redacts non-Chargeproof emails while preserving chargeproof+*@example.com and entity IDs", () => {
+  it("sequentially redacts non-Chargeproof emails per recording while preserving chargeproof+*@example.com and entity IDs", () => {
     expect(redactEmailAddress("chargeproof+cp_run123@example.com")).toBe(
       "chargeproof+cp_run123@example.com",
     );
+    expect(redactEmailAddress("customer-1@example.invalid")).toBe(
+      "customer-1@example.invalid",
+    );
 
-    const hashedLower = redactEmailAddress("alice.buyer@example.invalid");
-    const hashedUpper = redactEmailAddress("ALICE.BUYER@example.invalid");
-    const hashedOther = redactEmailAddress("bob@example.invalid");
+    const sharedMap = new Map<string, string>();
+    const first = redactEmailAddress("alice.buyer@example.invalid", sharedMap);
+    const firstAgain = redactEmailAddress("ALICE.BUYER@example.invalid", sharedMap);
+    const second = redactEmailAddress("bob@example.invalid", sharedMap);
 
-    expect(hashedLower).toMatch(/^customer-[0-9a-f]{8}@example\.invalid$/);
-    expect(hashedLower).toBe(hashedUpper);
-    expect(hashedLower).not.toBe(hashedOther);
-    expect(redactEmailAddress(hashedLower)).toBe(hashedLower);
+    expect(first).toBe("customer-1@example.invalid");
+    expect(firstAgain).toBe("customer-1@example.invalid");
+    expect(second).toBe("customer-2@example.invalid");
 
     const base = makeBaseRecording();
     base.snapshots["ctm_01testcust00000000000001"]!.data = {
@@ -155,12 +158,12 @@ describe("redactRecording", () => {
         id: "add_01testaddr00000000000001",
         customer_id: "ctm_01testcust00000000000001",
         description: "Alice Home",
-        first_line: "42 Private Lane",
+        first_line: "100 Main St",
         second_line: "Apt 9B",
-        city: "Bengaluru",
-        region: "KA",
-        postal_code: "560001",
-        country_code: "IN",
+        city: "New York",
+        region: "NY",
+        postal_code: "10001",
+        country_code: "US",
       },
     };
     base.snapshots["pro_01testprod00000000000001"] = {
@@ -178,6 +181,7 @@ describe("redactRecording", () => {
     };
     const firstPayloadData = base.events[0]!.payload["data"] as Record<string, unknown>;
     firstPayloadData["customer_email"] = "alice.buyer@example.invalid";
+    firstPayloadData["billing_email"] = "second.person@example.invalid";
     firstPayloadData["payments"] = [
       {
         method_details: {
@@ -193,21 +197,27 @@ describe("redactRecording", () => {
     const serialized = JSON.stringify(redacted);
 
     expect(serialized).not.toContain("alice.buyer@example.invalid");
+    expect(serialized).not.toContain("second.person@example.invalid");
     expect(serialized).not.toContain("Alice Personal");
-    expect(serialized).not.toContain("42 Private Lane");
+    expect(serialized).not.toContain("100 Main St");
     expect(serialized).not.toContain("Apt 9B");
-    expect(serialized).not.toContain("Bengaluru");
-    expect(serialized).not.toContain("560001");
+    expect(serialized).not.toContain("New York");
+    expect(serialized).not.toContain("10001");
     expect(serialized).not.toContain("eyJhbGciOiJSUzI1NiJ9");
 
-    // Deterministic placeholder matches across snapshot and event payload
-    expect(redacted.snapshots["ctm_01testcust00000000000001"]!.data["email"]).toBe(hashedLower);
+    // First appearance gets customer-1@example.invalid across snapshot and payload; second gets customer-2@example.invalid
+    expect(redacted.snapshots["ctm_01testcust00000000000001"]!.data["email"]).toBe(
+      "customer-1@example.invalid",
+    );
     expect(redacted.snapshots["ctm_01testcust00000000000001"]!.data["name"]).toBe(
       "Chargeproof Test Customer",
     );
     expect(
       (redacted.events[0]!.payload["data"] as Record<string, unknown>)["customer_email"],
-    ).toBe(hashedLower);
+    ).toBe("customer-1@example.invalid");
+    expect(
+      (redacted.events[0]!.payload["data"] as Record<string, unknown>)["billing_email"],
+    ).toBe("customer-2@example.invalid");
     expect(redacted.snapshots["add_01testaddr00000000000001"]!.data).toMatchObject({
       id: "add_01testaddr00000000000001",
       customer_id: "ctm_01testcust00000000000001",
@@ -218,6 +228,16 @@ describe("redactRecording", () => {
       region: "TS",
       postal_code: "00000",
     });
+
+    // Re-redacting is idempotent (keeps customer-1 / customer-2 intact without shifting)
+    const twice = redactRecording(redacted);
+    expect(twice.snapshots["ctm_01testcust00000000000001"]!.data["email"]).toBe(
+      "customer-1@example.invalid",
+    );
+    expect(
+      (twice.events[0]!.payload["data"] as Record<string, unknown>)["billing_email"],
+    ).toBe("customer-2@example.invalid");
+
     // Product name and all IDs remain intact
     expect(redacted.snapshots["pro_01testprod00000000000001"]!.data["name"]).toBe(
       "Chargeproof Pro Plan",

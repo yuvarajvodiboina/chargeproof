@@ -101,11 +101,11 @@
         "status": "active",
         "customer_id": "ctm_01ma53ey10cg1dzed4zyq8227k",
         "description": "Chargeproof Address (cp_mxt9osbx_ef46563c)",
-        "first_line": "100 Main St",
+        "first_line": "100 Redacted St",
         "second_line": null,
-        "city": "New York",
-        "postal_code": "10001",
-        "region": "NY",
+        "city": "Testville",
+        "postal_code": "00000",
+        "region": "TS",
         "country_code": "US",
         "custom_data": {
           "chargeproof_run_id": "cp_mxt9osbx_ef46563c"

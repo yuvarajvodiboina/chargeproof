@@ -24,7 +24,21 @@ Add an `app` block so Chargeproof builds/starts your Next.js app in production m
 }
 ```
 
-> **Tip:** Point your app's Paddle client at `paddleClientOptions()` from `chargeproof` / `@chargeproof/core` (or check `process.env.CHARGEPROOF_PADDLE_API_URL`). Offline mode refuses to run if `NODE_ENV=production` or a live API key is detected, so keep `NODE_ENV=test` in the workflow step below.
+> **Tip:** Route Paddle SDK re-fetches to Chargeproof's local offline snapshot mock **only** when `CHARGEPROOF_PADDLE_API_URL` is set (and refuse live keys or `NODE_ENV=production`). Keep `NODE_ENV=test` in the workflow step below:
+>
+> ```ts
+> import { Environment, Paddle, type PaddleOptions } from "@paddle/paddle-node-sdk";
+>
+> const apiKey = process.env.PADDLE_API_KEY!;
+> const mockUrl = process.env.CHARGEPROOF_PADDLE_API_URL?.trim();
+> if (mockUrl && (apiKey.startsWith("pdl_live_") || process.env.NODE_ENV === "production")) {
+>   throw new Error("Refusing offline mock with a live key or NODE_ENV=production.");
+> }
+> const options: PaddleOptions = mockUrl
+>   ? { environment: mockUrl as Environment }
+>   : { environment: Environment.sandbox };
+> export const paddle = new Paddle(apiKey, options);
+> ```
 
 ## 2. Copy-paste workflow (`.github/workflows/chargeproof.yml`)
 
@@ -81,6 +95,7 @@ jobs:
 
 ## Useful CI flags
 
+- `--compact` — print only the concise per-scenario summary table and failure diagnostics instead of every individual webhook delivery line.
 - `--html <path>` — write a self-contained static HTML report (inline CSS/JS, strict CSP, zero external requests) with delivery timelines, expected-vs-actual diffs, and copyable `--seed` reproduce commands.
 - `--junit <path>` — write a JUnit XML report for CI test panels.
 - `--json` — emit machine-readable JSON to stdout (with secrets redacted).

@@ -5,7 +5,7 @@ import {
 } from "../../recording/derive.js";
 import { redactRecording } from "../../recording/redact.js";
 import type { RecordingEvent, RecordingV1 } from "../../recording/schema.js";
-import { saveRecording } from "../../recording/store.js";
+import { saveRecording, writeValidatedRecording } from "../../recording/store.js";
 import { CHARGEPROOF_VERSION, type ScenarioName } from "../../types.js";
 import { generateRunId, testEmailForRun } from "../stripe/client.js";
 import type { ProviderRecordOptions, ProviderRecordResult } from "../types.js";
@@ -797,7 +797,7 @@ export async function recordPaddleScenario(
 
   const recording = redactRecording(rawRecording);
   const filePath = options.recordingsDir
-    ? saveRecording(options.recordingsDir, recording)
+    ? writeValidatedRecording(options.recordingsDir, recording)
     : undefined;
 
   return {

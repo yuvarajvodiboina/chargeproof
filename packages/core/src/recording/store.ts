@@ -17,6 +17,23 @@ export function resolveRecordingPath(
 }
 
 /**
+ * Writes an already-redacted and validated RecordingV1 JSON file to disk without re-redacting.
+ */
+export function writeValidatedRecording(
+  recordingsDir: string,
+  safeRecording: RecordingV1,
+  fileNameOverride?: string,
+): string {
+  const targetPath = resolveRecordingPath(
+    recordingsDir,
+    fileNameOverride ?? safeRecording.scenario,
+  );
+  mkdirSync(path.dirname(targetPath), { recursive: true });
+  writeFileSync(targetPath, `${JSON.stringify(safeRecording, null, 2)}\n`, "utf8");
+  return targetPath;
+}
+
+/**
  * Redacts, validates, and writes a RecordingV1 JSON file to disk.
  */
 export function saveRecording(
@@ -25,13 +42,7 @@ export function saveRecording(
   fileNameOverride?: string,
 ): string {
   const safeRecording = redactRecording(recording);
-  const targetPath = resolveRecordingPath(
-    recordingsDir,
-    fileNameOverride ?? safeRecording.scenario,
-  );
-  mkdirSync(path.dirname(targetPath), { recursive: true });
-  writeFileSync(targetPath, `${JSON.stringify(safeRecording, null, 2)}\n`, "utf8");
-  return targetPath;
+  return writeValidatedRecording(recordingsDir, safeRecording, fileNameOverride);
 }
 
 /**

@@ -44,3 +44,33 @@ Before opening a pull request, ensure:
 1. `pnpm audit`, `pnpm build`, `pnpm typecheck`, `pnpm test`, and `pnpm test:pack` all pass.
 2. Any new chaos behavior or reporter output includes deterministic unit tests.
 3. Changes to `packages/cli` packaging preserve a clean `(cd packages/cli && npm pack --dry-run)` file list.
+
+## Cutting a Release
+
+Chargeproof publishes [`packages/cli`](./packages/cli) to npm via [`.github/workflows/release.yml`](./.github/workflows/release.yml) using **npm Trusted Publishing (OIDC)** with automatic provenance — no `NPM_TOKEN` secret is stored in GitHub.
+
+### One-Time Setup (Before Automated Releases)
+
+1. Make sure the GitHub repository is **public** (npm Trusted Publishing and provenance require public repositories and packages).
+2. **Initial manual publish:** npmjs.com currently requires the package to exist before you can link a Trusted Publisher in package settings. Publish the very first version manually:
+   ```bash
+   pnpm build && pnpm test:pack
+   cd packages/cli && npm pack --dry-run
+   npm publish --access public
+   ```
+3. On `npmjs.com` → `chargeproof` → **Settings** → **Trusted Publisher** → **GitHub Actions**, configure:
+   - **Organization / user:** `yuvarajvodiboina`
+   - **Repository:** `chargeproof`
+   - **Workflow filename:** `release.yml`
+   - Complete the first automated publish within 2 days of adding the trusted publisher configuration so it does not expire.
+
+### Release Steps
+
+1. Bump `"version"` in `packages/cli/package.json` (and `packages/core/package.json` if keeping versions aligned) and add the matching section to [`CHANGELOG.md`](./CHANGELOG.md).
+2. Commit the version bump on `main`, then create and push a matching `v*` tag:
+   ```bash
+   git tag v0.1.1
+   git push origin main v0.1.1
+   ```
+3. `.github/workflows/release.yml` verifies the tag matches `packages/cli/package.json`, ensures `npm >= 11.5.1`, runs `pnpm audit`, `pnpm build`, `pnpm typecheck`, `pnpm test` (including Postgres), and `pnpm test:pack`, and runs `npm publish --provenance --access public`.
+4. After the first publish succeeds, uncomment the npm version badge in [`README.md`](./README.md).

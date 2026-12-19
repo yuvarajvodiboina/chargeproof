@@ -1,4 +1,5 @@
 import { formatFailureReport } from "../assertions/diagnostics.js";
+import { annotateIdsInValue } from "../recording/labels.js";
 import { assertNoSecrets, redactValue } from "../recording/redact.js";
 import type { TestSuiteResult } from "../runner/suite.js";
 
@@ -29,11 +30,17 @@ export function formatJunitXml(suite: TestSuiteResult): string {
       }
 
       const first = sc.failures[0];
-      const summaryMessage = first
-        ? first.kind === "assertion"
-          ? `${first.assertionName}: ${first.reason}`
-          : `${first.label}: ${first.actual}`
-        : `Scenario ${sc.scenario} failed`;
+      let summaryMessage = `Scenario ${sc.scenario} failed`;
+      if (first) {
+        if (first.kind === "assertion") {
+          const labels = first.idLabels ?? sc.idLabels;
+          const expectedText = JSON.stringify(annotateIdsInValue(first.expected, labels));
+          const actualText = JSON.stringify(annotateIdsInValue(first.actual, labels));
+          summaryMessage = `${first.assertionName}: expected ${expectedText}, actual ${actualText}`;
+        } else {
+          summaryMessage = `${first.label}: ${first.actual}`;
+        }
+      }
       const body = sc.failures.map(formatFailureReport).join("\n\n");
 
       return [

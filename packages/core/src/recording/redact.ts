@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { parseRecording, type RecordingV1 } from "./schema.js";
 
 export const REDACTED_PLACEHOLDER = "[REDACTED]";
@@ -54,7 +53,7 @@ const SECRET_VALUE_RULES: readonly SecretValueRule[] = [
 ];
 
 const SAFE_SYNTHETIC_EMAIL_RE = /^chargeproof\+[A-Za-z0-9._-]+@example\.com$/i;
-const REDACTED_EMAIL_RE = /^customer-[0-9a-f]{8}@example\.invalid$/i;
+const SEQUENTIAL_REDACTED_EMAIL_RE = /^customer-([1-9]\d*)@example\.invalid$/i;
 const EMAIL_IN_TEXT_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
 
 const PERSON_OR_ADDRESS_ID_RE = /^(ctm|cus|add|biz|pm|paymtd)_/;
@@ -81,36 +80,92 @@ const ADDRESS_PARENT_KEYS = new Set([
   "shipping_details",
 ]);
 
+interface EmailRedactionState {
+  map: Map<string, string>;
+  nextIndex: number;
+}
+
+function createEmailRedactionState(): EmailRedactionState {
+  return {
+    map: new Map<string, string>(),
+    nextIndex: 1,
+  };
+}
+
 function isSensitiveKey(key: string): boolean {
   return SENSITIVE_KEY_PATTERNS.some((pattern) => pattern.test(key));
 }
 
-/**
- * Replaces any email address that is not a Chargeproof synthetic email
- * (`chargeproof+*@example.com`) with a deterministic RFC 2606 placeholder
- * (`customer-<8hex>@example.invalid`).
- */
-export function redactEmailAddress(email: string): string {
-  const trimmed = email.trim();
-  if (SAFE_SYNTHETIC_EMAIL_RE.test(trimmed) || REDACTED_EMAIL_RE.test(trimmed)) {
-    return trimmed;
+function allocateSequentialEmail(trimmed: string, state: EmailRedactionState): string {
+  const key = trimmed.toLowerCase();
+  const existing = state.map.get(key);
+  if (existing) {
+    return existing;
   }
-  const digest = createHash("sha256").update(trimmed.toLowerCase()).digest("hex").slice(0, 8);
-  return `customer-${digest}@example.invalid`;
+
+  const usedPlaceholders = new Set(state.map.values());
+  let placeholder = `customer-${state.nextIndex}@example.invalid`;
+  while (usedPlaceholders.has(placeholder)) {
+    state.nextIndex++;
+    placeholder = `customer-${state.nextIndex}@example.invalid`;
+  }
+  state.nextIndex++;
+  state.map.set(key, placeholder);
+  return placeholder;
 }
 
-function redactString(value: string): string {
+/**
+ * Replaces any email address that is not a Chargeproof synthetic email
+ * (`chargeproof+*@example.com`) with a non-invertible sequential RFC 2606 placeholder
+ * (`customer-1@example.invalid`, `customer-2@example.invalid`, ...) assigned in order
+ * of first appearance.
+ */
+export function redactEmailAddress(
+  email: string,
+  seenMap?: Map<string, string>,
+): string {
+  const trimmed = email.trim();
+  if (SAFE_SYNTHETIC_EMAIL_RE.test(trimmed)) {
+    return trimmed;
+  }
+  if (SEQUENTIAL_REDACTED_EMAIL_RE.test(trimmed)) {
+    return trimmed.toLowerCase();
+  }
+  if (seenMap) {
+    const state: EmailRedactionState = {
+      map: seenMap,
+      nextIndex: seenMap.size + 1,
+    };
+    return allocateSequentialEmail(trimmed, state);
+  }
+  return allocateSequentialEmail(trimmed, createEmailRedactionState());
+}
+
+function redactString(value: string, emailState: EmailRedactionState): string {
   let result = value;
   for (const rule of SECRET_VALUE_RULES) {
     result = result.replace(rule.pattern, REDACTED_PLACEHOLDER);
   }
-  result = result.replace(EMAIL_IN_TEXT_RE, (match) => redactEmailAddress(match));
+  result = result.replace(EMAIL_IN_TEXT_RE, (match) => {
+    const trimmed = match.trim();
+    if (SAFE_SYNTHETIC_EMAIL_RE.test(trimmed)) {
+      return trimmed;
+    }
+    if (SEQUENTIAL_REDACTED_EMAIL_RE.test(trimmed)) {
+      const normalized = trimmed.toLowerCase();
+      if (!emailState.map.has(normalized)) {
+        emailState.map.set(normalized, normalized);
+      }
+      return normalized;
+    }
+    return allocateSequentialEmail(trimmed, emailState);
+  });
   return result;
 }
 
 const REDACTED_CHECKOUT_ORIGIN = "https://checkout.chargeproof.invalid";
 
-function scrubCheckoutUrl(url: string): string {
+function scrubCheckoutUrl(url: string, emailState: EmailRedactionState): string {
   try {
     const parsed = new URL(url);
     if (parsed.protocol === "http:" || parsed.protocol === "https:") {
@@ -120,10 +175,10 @@ function scrubCheckoutUrl(url: string): string {
   } catch {
     // Fall through to string secret redaction if not a valid URL
   }
-  return redactString(url);
+  return redactString(url, emailState);
 }
 
-function scrubManagementUrl(url: string): string {
+function scrubManagementUrl(url: string, emailState: EmailRedactionState): string {
   try {
     const parsed = new URL(url);
     if (parsed.protocol === "http:" || parsed.protocol === "https:") {
@@ -135,7 +190,7 @@ function scrubManagementUrl(url: string): string {
   } catch {
     // Fall through to generic redaction if not a valid URL
   }
-  return redactString(url);
+  return redactString(url, emailState);
 }
 
 function isPersonOrAddressObject(obj: Record<string, unknown>, parentKey?: string): boolean {
@@ -168,6 +223,7 @@ function redactFieldValue(
   key: string,
   entry: unknown,
   parentObj: Record<string, unknown>,
+  emailState: EmailRedactionState,
   parentKey?: string,
 ): unknown {
   if (isSensitiveKey(key)) {
@@ -180,9 +236,9 @@ function redactFieldValue(
     typeof entry === "object" &&
     !Array.isArray(entry)
   ) {
-    const checkoutObj = redactValueInternal(entry as Record<string, unknown>, key);
+    const checkoutObj = redactValueInternal(entry as Record<string, unknown>, emailState, key);
     if (typeof checkoutObj["url"] === "string") {
-      checkoutObj["url"] = scrubCheckoutUrl(checkoutObj["url"]);
+      checkoutObj["url"] = scrubCheckoutUrl(checkoutObj["url"], emailState);
     }
     return checkoutObj;
   }
@@ -197,8 +253,8 @@ function redactFieldValue(
     for (const [urlKey, urlVal] of Object.entries(entry as Record<string, unknown>)) {
       urlsObj[urlKey] =
         typeof urlVal === "string"
-          ? scrubManagementUrl(urlVal)
-          : redactValueInternal(urlVal, urlKey);
+          ? scrubManagementUrl(urlVal, emailState)
+          : redactValueInternal(urlVal, emailState, urlKey);
     }
     return urlsObj;
   }
@@ -219,21 +275,21 @@ function redactFieldValue(
       return "+10000000000";
     }
     if (lowerKey === "first_line" || lowerKey === "line1") {
-      return entry === "100 Main St" ? entry : "100 Redacted St";
+      return "100 Redacted St";
     }
     if (lowerKey === "second_line" || lowerKey === "line2") {
       return "Suite 1";
     }
     if (lowerKey === "city") {
-      return entry === "New York" ? entry : "Testville";
+      return "Testville";
     }
     if (lowerKey === "postal_code" || lowerKey === "zip") {
-      return entry === "10001" ? entry : "00000";
+      return "00000";
     }
 
     if (isAddressObject(parentObj, parentKey)) {
       if (lowerKey === "region" || lowerKey === "state") {
-        return entry === "NY" ? entry : "TS";
+        return "TS";
       }
       if (lowerKey === "description" && !/^Chargeproof\b/i.test(entry)) {
         return "Chargeproof Test Address";
@@ -247,27 +303,31 @@ function redactFieldValue(
     }
   }
 
-  return redactValueInternal(entry, key);
+  return redactValueInternal(entry, emailState, key);
 }
 
-function redactValueInternal<T>(value: T, parentKey?: string): T {
+function redactValueInternal<T>(
+  value: T,
+  emailState: EmailRedactionState,
+  parentKey?: string,
+): T {
   if (value === null || value === undefined) {
     return value;
   }
 
   if (typeof value === "string") {
-    return redactString(value) as T;
+    return redactString(value, emailState) as T;
   }
 
   if (Array.isArray(value)) {
-    return value.map((item) => redactValueInternal(item, parentKey)) as T;
+    return value.map((item) => redactValueInternal(item, emailState, parentKey)) as T;
   }
 
   if (typeof value === "object") {
     const obj = value as Record<string, unknown>;
     const output: Record<string, unknown> = {};
     for (const [key, entry] of Object.entries(obj)) {
-      output[key] = redactFieldValue(key, entry, obj, parentKey);
+      output[key] = redactFieldValue(key, entry, obj, emailState, parentKey);
     }
     return output as T;
   }
@@ -277,13 +337,13 @@ function redactValueInternal<T>(value: T, parentKey?: string): T {
 
 /**
  * Recursively clones and redacts sensitive keys, provider secret patterns, checkout PII
- * (non-synthetic emails, customer/cardholder names, address fields), seller `checkout.url`
- * domains, and signed `management_urls` tokens while preserving safe Paddle IDs (ctm_, sub_,
- * txn_, pro_, pri_, add_, biz_, dsc_, paymtd_, evt_, ntf_) and Stripe IDs (cus_, sub_, in_,
- * evt_, price_, prod_, pm_, clock_).
+ * (non-synthetic emails mapped sequentially to `customer-N@example.invalid`, customer/cardholder
+ * names, address fields), seller `checkout.url` domains, and signed `management_urls` tokens
+ * while preserving safe Paddle IDs (ctm_, sub_, txn_, pro_, pri_, add_, biz_, dsc_, paymtd_,
+ * evt_, ntf_) and Stripe IDs (cus_, sub_, in_, evt_, price_, prod_, pm_, clock_).
  */
 export function redactValue<T>(value: T): T {
-  return redactValueInternal(value);
+  return redactValueInternal(value, createEmailRedactionState());
 }
 
 /**

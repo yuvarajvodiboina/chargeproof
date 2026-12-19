@@ -275,4 +275,116 @@ describe("fixed webhook handler (real SQLite file, zero DB mocks)", () => {
       }
     }
   });
+
+  it("rolls back processed_events + credits when Paddle re-fetch fails, so a retry succeeds cleanly", async () => {
+    const tmpDir = mkdtempSync(path.join(os.tmpdir(), "chargeproof-demo-rollback-"));
+    tempDirs.push(tmpDir);
+    const dbPath = path.join(tmpDir, "rollback.sqlite");
+
+    const dupRecording = loadRecording(RECORDINGS_DIR, "duplicate-storm");
+    const billedEvent = dupRecording.events.find((e) => e.type === "transaction.billed")!;
+    const rawBody = JSON.stringify(billedEvent.payload);
+
+    // First attempt points at an empty recording (mock returns 404 on GET /transactions/:id).
+    const emptyMock = await startPaddleOfflineMock({
+      recording: { ...dupRecording, snapshots: {} },
+      port: 0,
+      env: { NODE_ENV: "test" },
+    });
+    mocks.push(emptyMock);
+
+    setEnv({
+      DEMO_DATABASE_PATH: dbPath,
+      CHARGEPROOF_PADDLE_API_URL: emptyMock.url,
+      PADDLE_SANDBOX_API_KEY: DUMMY_SANDBOX_KEY,
+      PADDLE_WEBHOOK_SECRET: TEST_WEBHOOK_SECRET,
+      NODE_ENV: "test",
+    });
+
+    const failedRes = await fixedWebhookPost(makeSignedRequest(rawBody, TEST_WEBHOOK_SECRET));
+    expect(failedRes.status).toBe(502);
+
+    const midDb = new DatabaseSync(dbPath, { readOnly: true });
+    try {
+      expect((midDb.prepare("SELECT count(*) AS n FROM credits").get() as { n: number }).n).toBe(0);
+      expect(
+        (midDb.prepare("SELECT count(*) AS n FROM processed_events").get() as { n: number }).n,
+      ).toBe(0);
+      expect(
+        (midDb.prepare("SELECT count(*) AS n FROM subscriptions").get() as { n: number }).n,
+      ).toBe(0);
+    } finally {
+      midDb.close();
+    }
+
+    // Retry with valid snapshots succeeds with exactly 1 credit, 1 processed_events row, and 1 subscription row.
+    emptyMock.setRecording(dupRecording);
+    const retryRes = await fixedWebhookPost(makeSignedRequest(rawBody, TEST_WEBHOOK_SECRET));
+    expect(retryRes.status).toBe(200);
+
+    const finalDb = new DatabaseSync(dbPath, { readOnly: true });
+    try {
+      expect((finalDb.prepare("SELECT count(*) AS n FROM credits").get() as { n: number }).n).toBe(1);
+      expect(
+        (finalDb.prepare("SELECT count(*) AS n FROM processed_events").get() as { n: number }).n,
+      ).toBe(1);
+      expect(
+        (finalDb.prepare("SELECT count(*) AS n FROM subscriptions").get() as { n: number }).n,
+      ).toBe(1);
+    } finally {
+      finalDb.close();
+    }
+  });
+
+  it("enforces monotonic updated_at so a stale canonical subscription response cannot regress state", async () => {
+    const tmpDir = mkdtempSync(path.join(os.tmpdir(), "chargeproof-demo-monotonic-"));
+    tempDirs.push(tmpDir);
+    const dbPath = path.join(tmpDir, "monotonic.sqlite");
+
+    const oooRecording = loadRecording(RECORDINGS_DIR, "out-of-order");
+    const subId = String(oooRecording.metadata.objects["subscriptionId"]);
+    const proPriceId = String(oooRecording.metadata.objects["proPriceId"]);
+    const starterPriceId = String(oooRecording.metadata.objects["starterPriceId"]);
+
+    const subUpdatedEvt = oooRecording.events.find((e) => e.type === "subscription.updated")!;
+    const subCreatedEvt = oooRecording.events.find((e) => e.type === "subscription.created")!;
+
+    const newerRecording = JSON.parse(JSON.stringify(oooRecording)) as RecordingV1;
+    newerRecording.snapshots[subId]!.data["updated_at"] = "2026-12-19T12:00:00.000Z";
+    ((newerRecording.snapshots[subId]!.data["items"] as Array<{ price: { id: string } }>)[0]!).price.id = proPriceId;
+
+    const olderRecording = JSON.parse(JSON.stringify(oooRecording)) as RecordingV1;
+    olderRecording.snapshots[subId]!.data["updated_at"] = "2026-12-19T11:00:00.000Z";
+    ((olderRecording.snapshots[subId]!.data["items"] as Array<{ price: { id: string } }>)[0]!).price.id = starterPriceId;
+
+    const mock = await startPaddleOfflineMock({
+      recording: newerRecording,
+      port: 0,
+      env: { NODE_ENV: "test" },
+    });
+    mocks.push(mock);
+
+    setEnv({
+      DEMO_DATABASE_PATH: dbPath,
+      CHARGEPROOF_PADDLE_API_URL: mock.url,
+      PADDLE_SANDBOX_API_KEY: DUMMY_SANDBOX_KEY,
+      PADDLE_WEBHOOK_SECRET: TEST_WEBHOOK_SECRET,
+      NODE_ENV: "test",
+    });
+
+    expect((await fixedWebhookPost(makeSignedRequest(JSON.stringify(subUpdatedEvt.payload), TEST_WEBHOOK_SECRET))).status).toBe(200);
+    mock.setRecording(olderRecording);
+    expect((await fixedWebhookPost(makeSignedRequest(JSON.stringify(subCreatedEvt.payload), TEST_WEBHOOK_SECRET))).status).toBe(200);
+
+    const verifyDb = new DatabaseSync(dbPath, { readOnly: true });
+    try {
+      const row = verifyDb
+        .prepare("SELECT price_id, updated_at FROM subscriptions WHERE id = ?")
+        .get(subId) as { price_id: string; updated_at: string };
+      expect(row.price_id).toBe(proPriceId);
+      expect(row.updated_at).toBe("2026-12-19T12:00:00.000Z");
+    } finally {
+      verifyDb.close();
+    }
+  });
 });

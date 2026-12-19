@@ -2,11 +2,16 @@ import { parseArgs } from "node:util";
 import * as p from "@clack/prompts";
 import {
   DEFAULT_PADDLE_MOCK_PORT,
+  EXIT_ASSERTION_FAILURE,
+  EXIT_INFRA_ERROR,
+  EXIT_PASS,
   formatTerminalReport,
   getProviderAdapter,
   getScenarioDefinition,
+  installSignalCleanup,
   loadConfig,
   loadRecording,
+  resolveAppProbeUrl,
   resolveDatabaseConnection,
   resolveWebhookSecret,
   runScenario,
@@ -54,7 +59,11 @@ export async function runReplayCommand(argv: string[]): Promise<number> {
         `  -e, --endpoint <url>    Override webhook endpoint URL\n` +
         `  -s, --seed <seed>       Deterministic PRNG seed to reproduce exact shuffle/jitter\n` +
         `  -r, --recording <path>  Override recording JSON path or name\n` +
-        `  --offline               Start local snapshot mock server (and configured app if not already running)\n`,
+        `  --offline               Start local snapshot mock server (and configured app if not already running)\n\n` +
+        `Exit codes:\n` +
+        `  0   Scenario passed\n` +
+        `  1   Assertion or delivery status/latency failure\n` +
+        `  2   Configuration, recording, database setup, app startup, or network error\n`,
     );
     return 0;
   }
@@ -67,7 +76,7 @@ export async function runReplayCommand(argv: string[]): Promise<number> {
         `Error: missing scenario name. Usage: chargeproof run <scenario>\n` +
           `Available scenarios: ${SCENARIO_NAMES.join(", ")}\n`,
       );
-      return 1;
+      return EXIT_INFRA_ERROR;
     }
 
     p.intro("Chargeproof Run");
@@ -81,7 +90,7 @@ export async function runReplayCommand(argv: string[]): Promise<number> {
 
     if (p.isCancel(picked)) {
       p.cancel("Run cancelled.");
-      return 1;
+      return EXIT_INFRA_ERROR;
     }
     scenarioArg = String(picked);
   }
@@ -90,7 +99,7 @@ export async function runReplayCommand(argv: string[]): Promise<number> {
     process.stderr.write(
       `Error: unknown scenario "${scenarioArg}". Valid scenarios: ${SCENARIO_NAMES.join(", ")}\n`,
     );
-    return 1;
+    return EXIT_INFRA_ERROR;
   }
 
   try {
@@ -132,6 +141,21 @@ export async function runReplayCommand(argv: string[]): Promise<number> {
     let mockServer: PaddleOfflineMockServer | null = null;
     let managedApp: ManagedAppProcess | null = null;
 
+    const stopResources = async () => {
+      const appToStop = managedApp;
+      const mockToClose = mockServer;
+      managedApp = null;
+      mockServer = null;
+      if (appToStop) {
+        await appToStop.stop();
+      }
+      if (mockToClose) {
+        await mockToClose.close();
+      }
+    };
+
+    const disposeSignals = installSignalCleanup(stopResources);
+
     try {
       if (values.offline) {
         if (activeProvider !== "paddle") {
@@ -145,9 +169,10 @@ export async function runReplayCommand(argv: string[]): Promise<number> {
         });
 
         if (config.app) {
+          const probeUrl = resolveAppProbeUrl(config.app.readyUrl, endpoint);
           let alreadyReady = false;
           try {
-            const probe = await fetch(config.app.readyUrl, {
+            const probe = await fetch(probeUrl, {
               signal: AbortSignal.timeout(1000),
             });
             alreadyReady = probe.status < 500;
@@ -189,17 +214,19 @@ export async function runReplayCommand(argv: string[]): Promise<number> {
       }
 
       process.stdout.write(formatTerminalReport(result, { warnings }));
-      return result.passed ? 0 : 1;
+      if (result.passed) {
+        return EXIT_PASS;
+      }
+      const hasNetworkInfraFailure = result.delivery.attempts.some(
+        (a) => !a.passedExpectations && a.status === null,
+      );
+      return hasNetworkInfraFailure ? EXIT_INFRA_ERROR : EXIT_ASSERTION_FAILURE;
     } finally {
-      if (managedApp) {
-        await managedApp.stop();
-      }
-      if (mockServer) {
-        await mockServer.close();
-      }
+      disposeSignals();
+      await stopResources();
     }
   } catch (error) {
-    process.stderr.write(`Error: ${error instanceof Error ? error.message : String(error)}\n`);
-    return 1;
+    process.stderr.write(`Error (exit ${EXIT_INFRA_ERROR}): ${error instanceof Error ? error.message : String(error)}\n`);
+    return EXIT_INFRA_ERROR;
   }
 }

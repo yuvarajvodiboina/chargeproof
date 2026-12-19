@@ -1,3 +1,4 @@
+import { CHARGEPROOF_VERSION } from "../../types.js";
 import { PADDLE_SANDBOX_BASE_URL, PINNED_PADDLE_API_VERSION } from "./constants.js";
 import { assertSafePaddleKey } from "./guard.js";
 
@@ -128,6 +129,7 @@ function sleep(ms: number): Promise<void> {
 export class PaddleSandboxClient implements PaddleApiClient {
   private readonly apiKey: string;
   private readonly baseUrl: string;
+  private readonly baseOrigin: string;
   private readonly fetchFn: typeof fetch;
 
   constructor(
@@ -136,7 +138,21 @@ export class PaddleSandboxClient implements PaddleApiClient {
   ) {
     this.apiKey = assertSafePaddleKey(apiKey);
     this.baseUrl = (options?.baseUrl ?? PADDLE_SANDBOX_BASE_URL).replace(/\/+$/, "");
+    this.baseOrigin = new URL(this.baseUrl).origin;
     this.fetchFn = options?.fetchImpl ?? fetch;
+  }
+
+  private resolveSameOriginUrl(pathOrUrl: string): string {
+    if (pathOrUrl.startsWith("http://") || pathOrUrl.startsWith("https://")) {
+      const parsed = new URL(pathOrUrl);
+      if (parsed.origin !== this.baseOrigin) {
+        throw new Error(
+          `Refusing to follow cross-origin Paddle pagination URL "${parsed.origin}" (expected "${this.baseOrigin}").`,
+        );
+      }
+      return parsed.toString();
+    }
+    return `${this.baseUrl}${pathOrUrl}`;
   }
 
   private async requestJson<T>(
@@ -144,12 +160,12 @@ export class PaddleSandboxClient implements PaddleApiClient {
     pathOrUrl: string,
     body?: Record<string, unknown>,
   ): Promise<T> {
-    const url = pathOrUrl.startsWith("http://") || pathOrUrl.startsWith("https://")
-      ? pathOrUrl
-      : `${this.baseUrl}${pathOrUrl}`;
+    const url = this.resolveSameOriginUrl(pathOrUrl);
+    // Only retry idempotent methods automatically to avoid duplicating POST/PATCH mutations on 502/timeout.
+    const canRetry = method === "GET" || method === "DELETE";
 
     let lastError: unknown;
-    for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+    for (let attempt = 0; attempt <= (canRetry ? MAX_RETRIES : 0); attempt++) {
       try {
         const res = await this.fetchFn(url, {
           method,
@@ -157,7 +173,7 @@ export class PaddleSandboxClient implements PaddleApiClient {
             Authorization: `Bearer ${this.apiKey}`,
             "Paddle-Version": PINNED_PADDLE_API_VERSION,
             "Content-Type": "application/json",
-            "User-Agent": "chargeproof-paddle-client/0.1.0",
+            "User-Agent": `chargeproof-paddle-client/${CHARGEPROOF_VERSION}`,
           },
           ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
         });
@@ -182,7 +198,7 @@ export class PaddleSandboxClient implements PaddleApiClient {
 
         if (!res.ok) {
           const httpErr = new PaddleHttpError(res.status, parsed as PaddleApiErrorBody);
-          if ((res.status === 429 || res.status >= 500) && attempt < MAX_RETRIES) {
+          if (canRetry && (res.status === 429 || res.status >= 500) && attempt < MAX_RETRIES) {
             const retryAfter = Number(res.headers.get("retry-after") ?? "0");
             const delayMs = retryAfter > 0 ? retryAfter * 1000 : 300 * 2 ** attempt;
             await sleep(delayMs);
@@ -198,7 +214,7 @@ export class PaddleSandboxClient implements PaddleApiClient {
           throw error;
         }
         lastError = error;
-        if (attempt < MAX_RETRIES) {
+        if (canRetry && attempt < MAX_RETRIES) {
           await sleep(300 * 2 ** attempt);
           continue;
         }
@@ -207,6 +223,26 @@ export class PaddleSandboxClient implements PaddleApiClient {
     }
 
     throw lastError instanceof Error ? lastError : new Error(String(lastError));
+  }
+
+  private async requestAllPages<T>(initialPath: string): Promise<T[]> {
+    const items: T[] = [];
+    let nextUrl: string | undefined = initialPath;
+    while (nextUrl) {
+      const page: {
+        data: T[];
+        meta?: { pagination?: { has_more?: boolean; next?: string } };
+      } = await this.requestJson("GET", nextUrl);
+      if (Array.isArray(page.data)) {
+        items.push(...page.data);
+      }
+      if (page.meta?.pagination?.has_more && page.meta.pagination.next) {
+        nextUrl = page.meta.pagination.next;
+      } else {
+        nextUrl = undefined;
+      }
+    }
+    return items;
   }
 
   private async requestData<T>(
@@ -257,7 +293,7 @@ export class PaddleSandboxClient implements PaddleApiClient {
     if (params?.customer_id) qs.set("customer_id", params.customer_id);
     if (params?.status) qs.set("status", params.status);
     const suffix = qs.toString() ? `?${qs.toString()}` : "";
-    return this.requestData("GET", `/subscriptions${suffix}`);
+    return this.requestAllPages(`/subscriptions${suffix}`);
   }
 
   updateSubscription(
@@ -358,7 +394,7 @@ export class PaddleSandboxClient implements PaddleApiClient {
   }
 
   listNotificationSettings(): Promise<PaddleRawEntity[]> {
-    return this.requestData("GET", "/notification-settings");
+    return this.requestAllPages("/notification-settings");
   }
 
   createSimulation(body: Record<string, unknown>): Promise<PaddleRawEntity> {

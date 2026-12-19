@@ -5,6 +5,12 @@ import { Environment, type PaddleOptions } from "@paddle/paddle-node-sdk";
  */
 export const PINNED_PADDLE_API_VERSION = "1" as const;
 
+/**
+ * Fixed default port for Chargeproof's offline Paddle Billing snapshot mock server.
+ * Avoids 4242 and 12111 (used by Stripe tooling) and 3000 (Next.js default).
+ */
+export const DEFAULT_PADDLE_MOCK_PORT = 14380;
+
 export const PADDLE_SANDBOX_BASE_URL = "https://sandbox-api.paddle.com";
 
 /**

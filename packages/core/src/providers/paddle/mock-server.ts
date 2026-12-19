@@ -2,13 +2,10 @@ import { randomBytes } from "node:crypto";
 import http, { type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { RecordingV1, SnapshotEntry } from "../../recording/schema.js";
+import { DEFAULT_PADDLE_MOCK_PORT } from "./constants.js";
 import { PADDLE_LIVE_KEY_PREFIX } from "./guard.js";
 
-/**
- * Fixed default port for Chargeproof's offline Paddle Billing snapshot mock server.
- * Avoids 4242 and 12111 (used by Stripe tooling) and 3000 (Next.js default).
- */
-export const DEFAULT_PADDLE_MOCK_PORT = 14380;
+export { DEFAULT_PADDLE_MOCK_PORT };
 
 export interface PaddleMockRequestLogEntry {
   method: string;

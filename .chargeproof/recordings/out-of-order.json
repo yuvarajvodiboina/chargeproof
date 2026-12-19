@@ -144,11 +144,11 @@
         "status": "active",
         "customer_id": "ctm_01ma53f7tdc67n28d1y92rectc",
         "description": "Chargeproof Address (cp_mxt9ozmx_34c7a6d8)",
-        "first_line": "100 Main St",
+        "first_line": "100 Redacted St",
         "second_line": null,
-        "city": "New York",
-        "postal_code": "10001",
-        "region": "NY",
+        "city": "Testville",
+        "postal_code": "00000",
+        "region": "TS",
         "country_code": "US",
         "custom_data": {
           "chargeproof_run_id": "cp_mxt9ozmx_34c7a6d8"
@@ -563,11 +563,11 @@
         "data": {
           "id": "add_01ma53f8426p2mtcxfyv1smem7",
           "description": "Chargeproof Address (cp_mxt9ozmx_34c7a6d8)",
-          "first_line": "100 Main St",
+          "first_line": "100 Redacted St",
           "second_line": null,
-          "city": "New York",
-          "postal_code": "10001",
-          "region": "NY",
+          "city": "Testville",
+          "postal_code": "00000",
+          "region": "TS",
           "country_code": "US",
           "custom_data": {
             "chargeproof_run_id": "cp_mxt9ozmx_34c7a6d8"

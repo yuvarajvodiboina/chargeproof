@@ -1,4 +1,5 @@
 import { EventName } from "@paddle/paddle-node-sdk";
+import { eq, lte } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import {
   credits,
@@ -132,51 +133,78 @@ export async function POST(req: Request): Promise<Response> {
 
   // Resolve the affected subscription ID and re-fetch its canonical state from Paddle
   // via `GET /subscriptions/{id}` so webhook arrival order can never regress stored state.
-  let subscriptionId: string | undefined;
+  // If Paddle API re-fetch fails transiently, atomically roll back the event claim + credit
+  // row so Paddle's retry re-processes cleanly instead of silently dropping the sync.
+  try {
+    let subscriptionId: string | undefined;
 
-  if (SUBSCRIPTION_EVENTS.has(event.eventType)) {
-    const sub = event.data as SubscriptionPayloadLike;
-    if (typeof sub.id === "string" && sub.id.startsWith("sub_")) {
-      subscriptionId = sub.id;
-    }
-  } else if (TRANSACTION_EVENTS.has(event.eventType)) {
-    const txn = event.data as TransactionPayloadLike;
-    if (typeof txn.subscriptionId === "string" && txn.subscriptionId.startsWith("sub_")) {
-      subscriptionId = txn.subscriptionId;
-    } else if (typeof txn.id === "string" && txn.id.startsWith("txn_")) {
-      const canonicalTxn = await paddle.transactions.get(txn.id);
-      if (canonicalTxn.subscriptionId) {
-        subscriptionId = canonicalTxn.subscriptionId;
+    if (SUBSCRIPTION_EVENTS.has(event.eventType)) {
+      const sub = event.data as SubscriptionPayloadLike;
+      if (typeof sub.id === "string" && sub.id.startsWith("sub_")) {
+        subscriptionId = sub.id;
+      }
+    } else if (TRANSACTION_EVENTS.has(event.eventType)) {
+      const txn = event.data as TransactionPayloadLike;
+      if (typeof txn.subscriptionId === "string" && txn.subscriptionId.startsWith("sub_")) {
+        subscriptionId = txn.subscriptionId;
+      } else if (typeof txn.id === "string" && txn.id.startsWith("txn_")) {
+        const canonicalTxn = await paddle.transactions.get(txn.id);
+        if (canonicalTxn.subscriptionId) {
+          subscriptionId = canonicalTxn.subscriptionId;
+        }
       }
     }
-  }
 
-  if (subscriptionId) {
-    const canonicalSub = await paddle.subscriptions.get(subscriptionId);
-    const canonicalPriceId = canonicalSub.items[0]?.price.id ?? "";
-    const canonicalHasAccess = statusToHasAccess(canonicalSub.status);
-    const canonicalUpdatedAt = canonicalSub.updatedAt ?? now;
+    if (subscriptionId) {
+      const canonicalSub = await paddle.subscriptions.get(subscriptionId);
+      const canonicalPriceId = canonicalSub.items[0]?.price.id ?? "";
+      const canonicalHasAccess = statusToHasAccess(canonicalSub.status);
+      const rawUpdatedAt = canonicalSub.updatedAt ?? now;
+      const parsedUpdatedAt = Date.parse(rawUpdatedAt);
+      const canonicalUpdatedAt = Number.isFinite(parsedUpdatedAt)
+        ? new Date(parsedUpdatedAt).toISOString()
+        : rawUpdatedAt;
 
-    db.insert(subscriptions)
-      .values({
-        id: canonicalSub.id,
-        customerId: canonicalSub.customerId,
-        status: canonicalSub.status,
-        priceId: canonicalPriceId,
-        hasAccess: canonicalHasAccess,
-        updatedAt: canonicalUpdatedAt,
-      })
-      .onConflictDoUpdate({
-        target: subscriptions.id,
-        set: {
+      db.insert(subscriptions)
+        .values({
+          id: canonicalSub.id,
           customerId: canonicalSub.customerId,
           status: canonicalSub.status,
           priceId: canonicalPriceId,
           hasAccess: canonicalHasAccess,
           updatedAt: canonicalUpdatedAt,
-        },
-      })
-      .run();
+        })
+        .onConflictDoUpdate({
+          target: subscriptions.id,
+          set: {
+            customerId: canonicalSub.customerId,
+            status: canonicalSub.status,
+            priceId: canonicalPriceId,
+            hasAccess: canonicalHasAccess,
+            updatedAt: canonicalUpdatedAt,
+          },
+          // Monotonic guard: never allow an older snapshot response to overwrite a newer row.
+          setWhere: lte(subscriptions.updatedAt, canonicalUpdatedAt),
+        })
+        .run();
+    }
+  } catch (error) {
+    db.transaction(
+      (tx) => {
+        tx.delete(credits).where(eq(credits.eventId, event.eventId)).run();
+        tx.delete(processedEvents).where(eq(processedEvents.eventId, event.eventId)).run();
+      },
+      { behavior: "immediate" },
+    );
+    return NextResponse.json(
+      {
+        error:
+          error instanceof Error
+            ? error.message
+            : "Failed to sync canonical subscription state from Paddle.",
+      },
+      { status: 502 },
+    );
   }
 
   return NextResponse.json({ received: true, handler: "fixed" }, { status: 200 });

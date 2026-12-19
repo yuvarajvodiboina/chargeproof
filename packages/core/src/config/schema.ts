@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DEFAULT_OFFLINE_MOCK_PORT } from "../providers/stripe/constants.js";
+import { DEFAULT_PADDLE_MOCK_PORT } from "../providers/paddle/constants.js";
 import { PROVIDER_NAMES, SCENARIO_NAMES, type ScenarioName } from "../types.js";
 
 const ENV_VAR_NAME_REGEX = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -98,7 +98,7 @@ const ScenariosMapShape = Object.fromEntries(
 ) as Record<ScenarioName, z.ZodOptional<typeof ScenarioConfigSchema>>;
 
 export const OfflineMockConfigSchema = z.object({
-  port: z.number().int().min(1024).max(65535).default(DEFAULT_OFFLINE_MOCK_PORT),
+  port: z.number().int().min(1024).max(65535).default(DEFAULT_PADDLE_MOCK_PORT),
 });
 
 export const AppProcessConfigSchema = z.object({
